@@ -45,6 +45,37 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('TV remote selects Ejay and saves an avatar immediately, with no extra confirmation', () => {
+    const document = {};
+    const saved = [];
+    const settings = new Map();
+    const component = load('src/components/IdentityOnboardingDialog.vue', { './AvatarChoices.vue': {} }, {
+      document, localStorage: { setItem: (k, v) => settings.set(k, v) },
+      window: { dispatchEvent() {} }, CustomEvent: class {},
+    }).default;
+    const vm = { ...component.data(), ...component.methods, showDialog: true,
+      $store: { state: { profileAvatars: {} }, dispatch: (_, data) => saved.push(data.avatarId) } };
+    const button = click => ({ click, focus() { document.activeElement = this; } });
+    let buttons = ['Timi', 'Ejay'].map(name => button(() => vm.chooseUser(name)));
+    vm.$refs = { panel: { querySelectorAll: () => buttons } };
+    const key = (keyCode, repeat = false) => vm.onRemoteKey({ keyCode, repeat, preventDefault() {}, stopPropagation() {} });
+    buttons[0].focus();
+    key(39); key(13);
+    assert.equal(vm.selectedUser, 'Ejay');
+    assert.equal(vm.step, 2);
+    key(10009);
+    assert.equal(vm.step, 1);
+    key(23);
+    buttons = avatars.AVATARS.map(avatar => button(() => vm.finishSetup(avatar.id)));
+    buttons[0].focus();
+    key(13, true); key(39); key(39);
+    assert.equal(saved.length, 0);
+    key(13);
+    assert.deepEqual(saved, ['ninja']);
+    assert.equal(settings.get('our_view_user'), 'Ejay');
+    assert.equal(settings.get('profile-setup-v2'), 'complete');
+    assert.equal(vm.showDialog, false);
+  });
   await test('All Vue templates compile for production', () => {
     const utils = require('@vue/component-compiler-utils');
     const visit = directory => {
