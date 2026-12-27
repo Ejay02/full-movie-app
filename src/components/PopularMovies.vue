@@ -51,52 +51,11 @@
     </div>
 
     <!-- Sectioned View (When selectedGenre is 'all') -->
-    <div v-else-if="selectedGenre === 'all'">
-      <!-- Section 1: Trending -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow red--text font-weight-bold text-uppercase tracking-wider text-caption mb-1">Hot Today</span>
-          <h3 class="white--text text-h6 font-weight-bold">Trending Now</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="movie in trendingMovies" :key="`trending-${movie.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <MovieCard :movie="movie" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-
-      <!-- Section 2: Popular -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow grey--text text--lighten-1 font-weight-bold text-uppercase tracking-wider text-caption mb-1">Fan Favorites</span>
-          <h3 class="white--text text-h6 font-weight-bold">Popular Movies</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="movie in popularMovies" :key="`popular-${movie.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <MovieCard :movie="movie" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-
-      <!-- Section 3: Top Rated -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow grey--text text--lighten-1 font-weight-bold text-uppercase tracking-wider text-caption mb-1">Critically Acclaimed</span>
-          <h3 class="white--text text-h6 font-weight-bold">Top Rated</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="movie in topRatedMovies" :key="`top-${movie.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <MovieCard :movie="movie" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-    </div>
+    <PosterShelves v-else-if="selectedGenre === 'all'" :genres="genres" :rows="[
+      {title:'Trending Now', type:'movie', items:trendingMovies},
+      {title:'Popular Movies', type:'movie', items:popularMovies},
+      {title:'Top Rated', type:'movie', items:topRatedMovies}
+    ]" />
 
     <!-- Grid View (When a specific genre is selected, with top margin spacing) -->
     <div v-else class="mt-6">
@@ -104,7 +63,7 @@
         No movies found under this category.
       </v-alert>
       <v-container v-else fluid class="pa-0">
-        <v-row dense>
+        <v-row dense class="compact-catalogue">
           <v-col
             cols="6"
             sm="4"
@@ -123,12 +82,14 @@
 </template>
 
 <script>
+import PosterShelves from './PosterShelves.vue';
 import MovieCard from "../components/MovieCard.vue";
 import ContinueWatchingSection from "../components/ContinueWatchingSection.vue";
 
 export default {
   name: "PopularMovies",
   components: {
+    PosterShelves,
     MovieCard,
     ContinueWatchingSection,
   },
@@ -255,23 +216,12 @@ export default {
   border-radius: 10px !important;
 }
 
-.hub-section {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  padding-bottom: 24px;
-}
-
-.carousel-card {
-  width: 200px;
-}
-
 .gap-3 {
   gap: 12px;
 }
 
 @media (max-width: 600px) {
-  .carousel-card {
-    width: 150px;
-  }
+
   .genre-filter-select {
     width: 150px;
   }

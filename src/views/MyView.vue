@@ -41,7 +41,6 @@
                   <v-icon x-small color="#00E5FF">mdi-check-circle</v-icon>
                   <span class="watched-text ml-1">Watched</span>
                 </span>
-                <span class="quality-badge">{{ getQualityTag(item) }}</span>
                 <v-btn
                   icon
                   small
@@ -110,28 +109,6 @@ export default {
     removeItem(itemId) {
       this.$store.dispatch("removeFromMyView", itemId);
     },
-    getQualityTag(item) {
-      if (item.mediaType === "tv") {
-        return "FHD";
-      }
-      if (item.releaseDate) {
-        try {
-          const releaseDate = new Date(item.releaseDate);
-          const today = new Date();
-          const diffDays = Math.ceil(Math.abs(today - releaseDate) / (1000 * 60 * 60 * 24));
-          if (diffDays < 60) return "CAM";
-          if (diffDays < 120) return "HD";
-          return parseInt(item.mediaId) % 3 === 0 ? "4K" : "FHD";
-        } catch (e) {
-          return "FHD";
-        }
-      }
-      // If no releaseDate is stored, calculate based on TMDB ID
-      const idNum = parseInt(item.mediaId) || 0;
-      if (idNum > 1000000) return "CAM";
-      if (idNum > 800000) return "HD";
-      return idNum % 3 === 0 ? "4K" : "FHD";
-    },
     isWatched(item) {
       return this.$store.getters.isMediaWatched(item.mediaType, item.mediaId);
     },
@@ -186,18 +163,19 @@ export default {
 
 .saved-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(165px, 195px));
+  grid-template-columns: repeat(auto-fill, minmax(130px, 155px));
   gap: 16px;
 }
 
 @media (max-width: 600px) {
   .saved-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
 }
 
 .saved-grid-item {
+  min-width:0;
   display: flex;
 }
 
@@ -246,23 +224,6 @@ export default {
   backdrop-filter: blur(10px);
 }
 
-.quality-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 6;
-  background: linear-gradient(135deg, #ff5252, #ff1744);
-  color: #ffffff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  pointer-events: none;
-}
-
 .saved-overlay {
   display: flex;
   align-items: flex-end;
@@ -289,14 +250,15 @@ export default {
 }
 
 .saved-content {
-  padding: 12px 12px 10px;
+  padding: 8px;
 }
 
 .saved-content-row {
   display: flex;
+  flex-direction:column;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 5px;
 }
 
 .saved-name-wrap {
@@ -305,6 +267,7 @@ export default {
 }
 
 .saved-name {
+  overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; height:2.56em;
   color: rgba(255, 255, 255, 0.94);
   font-size: 0.93rem;
   font-weight: 600;
@@ -314,7 +277,7 @@ export default {
 
 .saved-rating {
   display: flex;
-  flex-direction: column;
+  gap:6px;
   align-items: flex-end;
   flex-shrink: 0;
   color: rgba(255, 255, 255, 0.7);

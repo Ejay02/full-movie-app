@@ -51,52 +51,11 @@
     </div>
 
     <!-- Sectioned View (When selectedGenre is 'all') -->
-    <div v-else-if="selectedGenre === 'all'">
-      <!-- Section 1: Trending -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow red--text font-weight-bold text-uppercase tracking-wider text-caption mb-1">Hot This Week</span>
-          <h3 class="white--text text-h6 font-weight-bold">Trending Now</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="show in trendingShows" :key="`trending-${show.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <TvCard :show="show" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-
-      <!-- Section 2: Popular -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow grey--text text--lighten-1 font-weight-bold text-uppercase tracking-wider text-caption mb-1">Binge Worthy</span>
-          <h3 class="white--text text-h6 font-weight-bold">Popular Shows</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="show in popularShows" :key="`popular-${show.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <TvCard :show="show" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-
-      <!-- Section 3: Top Rated -->
-      <div class="hub-section mb-8">
-        <div class="section-header mb-3 d-flex flex-column align-start">
-          <span class="eyebrow grey--text text--lighten-1 font-weight-bold text-uppercase tracking-wider text-caption mb-1">Top Rated In Broadcast</span>
-          <h3 class="white--text text-h6 font-weight-bold">Top Rated</h3>
-        </div>
-        <v-slide-group class="content-slider pa-0" show-arrows>
-          <v-slide-item v-for="show in topRatedShows" :key="`top-${show.id}`">
-            <div class="carousel-card mr-4 my-2">
-              <TvCard :show="show" :genres="genres" />
-            </div>
-          </v-slide-item>
-        </v-slide-group>
-      </div>
-    </div>
+    <PosterShelves v-else-if="selectedGenre === 'all'" :genres="genres" :rows="[
+      {title:'Trending Now', type:'tv', items:trendingShows},
+      {title:'Popular Shows', type:'tv', items:popularShows},
+      {title:'Top Rated', type:'tv', items:topRatedShows}
+    ]" />
 
     <!-- Grid View (When a specific genre is selected, with top margin spacing) -->
     <div v-else class="mt-6">
@@ -104,7 +63,7 @@
         No TV shows found under this category.
       </v-alert>
       <v-container v-else fluid class="pa-0">
-        <v-row dense>
+        <v-row dense class="compact-catalogue">
           <v-col
             cols="6"
             sm="4"
@@ -123,12 +82,14 @@
 </template>
 
 <script>
+import PosterShelves from './PosterShelves.vue';
 import TvCard from "../components/TvCard.vue";
 import ContinueWatchingSection from "../components/ContinueWatchingSection.vue";
 
 export default {
   name: "TvShows",
   components: {
+    PosterShelves,
     TvCard,
     ContinueWatchingSection,
   },
@@ -255,23 +216,12 @@ export default {
   border-radius: 10px !important;
 }
 
-.hub-section {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  padding-bottom: 24px;
-}
-
-.carousel-card {
-  width: 200px;
-}
-
 .gap-3 {
   gap: 12px;
 }
 
 @media (max-width: 600px) {
-  .carousel-card {
-    width: 150px;
-  }
+
   .genre-filter-select {
     width: 150px;
   }

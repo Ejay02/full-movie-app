@@ -147,4 +147,13 @@ export default {
   position: relative;
   z-index: 1;
 }
+.app-shell .compact-catalogue.row { display:grid; grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); gap:10px; margin:0; }
+.app-shell .compact-catalogue.row > div { max-width:none; min-width:0; padding:0 !important; }
+.app-shell .compact-catalogue .media-card .card-title { padding:6px !important; flex-wrap:nowrap; align-items:center; }
+.app-shell .compact-catalogue .title-text { font-size:13px; }
+.app-shell .compact-catalogue .content-area { display:none; }
+.app-shell .compact-catalogue .watchlist-btn { width:30px; height:30px; }
+@media (max-width:500px) {
+  .app-shell .compact-catalogue.row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+}
 </style>

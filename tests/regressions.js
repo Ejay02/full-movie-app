@@ -45,6 +45,21 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('Compact shelves skip empty rows and switch preview even for matching movie and TV IDs', () => {
+    const view = load('src/components/PosterShelves.vue', {'./MovieCard.vue':{}, './TvCard.vue':{}}).default;
+    const state = { ...view.data(), genres:[{id:1,name:'Drama'}], rows:[
+      {title:'Empty',items:[]}, {title:'Films',items:[{id:7,title:'Film'}]},
+      {title:'Series',items:[{id:7,name:'Show',first_air_date:'2024-04-02',genre_ids:[1]}]}
+    ] };
+    for (const [name,get] of Object.entries(view.computed)) Object.defineProperty(state,name,{get:get.bind(state)});
+    assert.equal(state.featured.title,'Film');
+    state.rowTitle='Series'; state.selected=7;
+    assert.equal(state.featured.name,'Show');
+    assert.equal(state.year,'2024');
+    assert.equal(state.genre,'Drama');
+    state.rows=[];
+    assert.equal(state.featured,undefined);
+  });
   await test('Paired phone applies signed commands once and stops on disconnect', async () => {
     let listener, message;
     const db = {getDatabase:()=>({}), ref:(_,p)=>p, onChildAdded:(_,fn)=>{listener=fn;return ()=>{};},

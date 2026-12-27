@@ -6,7 +6,7 @@
       :class="{ 'media-card--hover': hover }"
     >
       <MediaPosterPreview
-        :hover="hover"
+        :hover="hover && !compact"
         media-type="tv"
         :media-id="show.id"
         :poster-src="posterPath"
@@ -98,6 +98,8 @@ export default {
     MediaPosterPreview,
   },
   props: {
+    compact: Boolean,
+    wide: Boolean,
     show: {
       required: true,
     },
@@ -107,6 +109,13 @@ export default {
   },
   computed: {
     posterPath() {
+      if (this.compact) {
+        const item = this.show;
+        if (this.wide && item.backdrop_path && this.$vuetify.breakpoint.width >= 700)
+          return 'https://image.tmdb.org/t/p/w780' + item.backdrop_path;
+        if (!item.poster_path) return item.backdrop_path ? 'https://image.tmdb.org/t/p/w500' + item.backdrop_path : '';
+        return 'https://image.tmdb.org/t/p/w342' + item.poster_path;
+      }
       return "https://image.tmdb.org/t/p/w500/" + this.show.poster_path;
     },
     isInMyView() {

@@ -48,7 +48,7 @@
     <!-- Results Grid -->
     <div v-else class="results-grid">
       <v-container fluid class="pa-0">
-        <v-row dense>
+        <v-row dense class="compact-catalogue">
           <v-col
             v-for="item in results"
             :key="`${item.media_type}-${item.id}`"

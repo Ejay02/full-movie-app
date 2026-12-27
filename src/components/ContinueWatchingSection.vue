@@ -2,7 +2,6 @@
   <section v-if="items.length" class="continue-watching-section">
     <div class="section-header">
       <div>
-        <p class="eyebrow mb-1">{{ eyebrow }}</p>
         <h2 class="section-title mb-2">{{ title }}</h2>
       </div>
       <v-btn
@@ -21,6 +20,7 @@
         <v-card class="continue-card my-2" flat>
           <router-link :to="resumeRoute(item)" class="poster-link" :aria-label="`${actionLabel(item)} ${item.title}`">
             <v-img :src="posterPath(item)" class="continue-poster">
+              <span class="play-caption">▶ {{ actionLabel(item) }}{{ item.episode ? ' · S' + item.season + ' E' + item.episode : '' }}</span>
               <span v-if="item.digitalRelease" class="release-badge">Digital {{ item.digitalRelease }}</span>
             </v-img>
             <v-progress-linear
@@ -37,9 +37,6 @@
           <div class="continue-content">
             <div class="content-top">
               <div class="content-titles">
-                <div class="media-label">
-                  {{ item.mediaType === "tv" ? "Series" : "Movie" }}
-                </div>
                 <div class="continue-title" :title="item.title">{{ item.title }}</div>
               </div>
 
@@ -54,26 +51,6 @@
               </v-btn>
             </div>
 
-            <div class="meta-row">
-              <div class="d-flex align-center">
-                <span class="imdb-badge mr-2">IMDb</span>
-                <span class="score-text">
-                  {{ item.voteAverage ? item.voteAverage.toFixed(1) : "N/A" }}
-                </span>
-              </div>
-              <span class="watched-at">{{ formatWatchedAt(item.watchedAt) }}</span>
-            </div>
-
-            <v-btn
-              :to="resumeRoute(item)"
-              :color="item.digitalRelease ? 'white' : 'error'"
-              :outlined="!!item.digitalRelease"
-              depressed
-              small
-              class="resume-btn text-none"
-            >
-              {{ actionLabel(item) }}
-            </v-btn>
           </div>
         </v-card>
       </v-slide-item>
@@ -90,10 +67,6 @@ export default {
     title: {
       type: String,
       default: "Continue Watching",
-    },
-    eyebrow: {
-      type: String,
-      default: "Pick Up Where You Left Off",
     },
     showClear: {
       type: Boolean,
@@ -143,57 +116,32 @@ export default {
       if (item.digitalRelease) return 'Details';
       return item.currentTime > 0 ? 'Resume' : 'Watch';
     },
-    formatWatchedAt(timestamp) {
-      const elapsed = Date.now() - timestamp;
-      const minute = 60 * 1000;
-      const hour = 60 * minute;
-      const day = 24 * hour;
-
-      if (elapsed < hour) {
-        const minutes = Math.max(1, Math.floor(elapsed / minute));
-        return `${minutes}m ago`;
-      }
-
-      if (elapsed < day) {
-        const hours = Math.floor(elapsed / hour);
-        return `${hours}h ago`;
-      }
-
-      const days = Math.floor(elapsed / day);
-      return `${days}d ago`;
-    },
   },
 };
 </script>
 
 <style scoped>
 .continue-watching-section {
-  margin-bottom: 26px;
+  margin-bottom: 12px;
 }
 
 .section-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  margin-top: 18px;
+  margin-top: 10px;
 }
 
-.eyebrow {
-  color: rgba(255, 255, 255, 0.58);
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 
 .section-title {
   color: #ffffff;
-  font-size: 1.8rem;
+  font-size: 18px;
   line-height: 1.15;
 }
 
 .continue-card {
-  width: var(--home-card-width, 166px);
-  margin-inline-end: var(--home-card-gap, 12px);
+  width: clamp(155px, 16vw, 224px);
+  margin-inline-end: 10px;
   overflow: hidden;
   border-radius: 12px !important;
   background: linear-gradient(180deg, rgba(17, 21, 33, 0.92), rgba(10, 12, 20, 0.96)) !important;
@@ -233,7 +181,7 @@ export default {
 }
 
 .continue-content {
-  padding: 10px;
+  padding: 6px;
 }
 
 .content-top {
@@ -248,13 +196,6 @@ export default {
   min-width: 0;
 }
 
-.media-label {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: 2px;
-}
 
 .continue-title {
   color: rgba(255, 255, 255, 0.94);
@@ -271,39 +212,9 @@ export default {
 }
 
 .remove-btn {
-  margin-top: -6px;
-  margin-right: -6px;
+  margin-top: -2px;
+  margin-right: -2px;
   flex-shrink: 0;
-}
-
-.meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-top: 7px;
-  color: rgba(255, 255, 255, 0.62);
-  font-size: 0.73rem;
-}
-
-.imdb-badge {
-  background-color: #f5c518;
-  color: #000000;
-  border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.score-text,
-.watched-at {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.resume-btn {
-  margin-top: 10px;
-  width: 100%;
-  border-radius: 7px !important;
 }
 
 .clear-btn {
@@ -312,9 +223,11 @@ export default {
 
 @media (max-width: 600px) {
   .section-title {
-    font-size: 1.45rem;
+    font-size: 16px;
   }
 
-  .continue-card { width: var(--home-card-width, 138px); }
+  .continue-card { width: 138px; }
 }
+.play-caption { position:absolute; left:6px; bottom:7px; font-size:11px; font-weight:600; background:#050812cf; color:white; border-radius:6px; padding:3px 6px; }
+.continue-card:focus-within { outline:2px solid white; outline-offset:-2px; }
 </style>

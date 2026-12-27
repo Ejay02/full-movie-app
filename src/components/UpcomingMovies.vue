@@ -1,35 +1,15 @@
 <template>
   <div id="example" class="upcoming-section">
-    <div class="section-header">
-      <div>
-        <p class="eyebrow mb-1">Coming Soon</p>
-        <h2 class="section-title mb-6">Upcoming Movies & Shows</h2>
+    <template v-if="upcomingItems.length">
+      <h3>Upcoming Movies &amp; Shows</h3>
+      <div class="trailer-strip">
+        <button v-for="item in upcomingItems" :key="item.media_type + item.id"
+          :aria-label="'Watch trailer for ' + (item.title || item.name)" @click="openTrailer(item)">
+          <img :src="'https://image.tmdb.org/t/p/w500' + (item.backdrop_path || item.poster_path)" loading="lazy" alt="" />
+          <span>▶ {{ item.title || item.name }}</span>
+        </button>
       </div>
-    </div>
-    <carousel-3d
-      :controls-visible="true"
-      :clickable="false"
-      :key="upcomingItems.length"
-      :listData="upcomingItems"
-      :height="500"
-    >
-      <slide :index="i" :key="i" v-for="(item, i) in upcomingItems">
-        <figure class="upcoming-figure">
-          <img :src="'https://image.tmdb.org/t/p/w500/' + item.poster_path" />
-          <figcaption class="d-flex justify-center align-center">
-            <v-btn
-              @click.prevent="openTrailer(item)"
-              text
-              color="white"
-              class="font-weight-bold trailer-btn"
-            >
-              <v-icon left size="30">mdi-play-circle</v-icon>
-              Watch Trailer
-            </v-btn>
-          </figcaption>
-        </figure>
-      </slide>
-    </carousel-3d>
+    </template>
 
     <!-- Trailer Dialog -->
     <v-dialog v-model="dialog" max-width="800px" persistent>
@@ -69,7 +49,6 @@
 </template>
 
 <script>
-import { Carousel3d, Slide } from "vue-carousel-3d";
 export default {
   data() {
     return {
@@ -78,10 +57,6 @@ export default {
       trailerLoading: false,
       youtubeKey: null,
     };
-  },
-  components: {
-    Carousel3d,
-    Slide,
   },
   mounted() {
     this.fetchUpcomingItems();
@@ -144,55 +119,12 @@ export default {
 };
 </script>
 
-<style>
-.upcoming-section {
-  margin-top: 8px;
-}
-
-.section-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
-.eyebrow {
-  color: rgba(255, 255, 255, 0.58);
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.section-title {
-  color: #ffffff;
-  font-size: 1.8rem;
-  line-height: 1.15;
-}
-
-.carousel-3d-container figure {
-  margin: 0;
-  border-radius: 26px;
-  overflow: hidden;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.32);
-}
-
-.carousel-3d-container figcaption {
-  background: linear-gradient(180deg, transparent, rgba(8, 10, 18, 0.9));
-  color: white;
-  bottom: 0;
-  position: absolute;
-  bottom: 0;
-  padding: 15px;
-  font-size: 12px;
-  min-width: 100%;
-  box-sizing: border-box;
-}
-
-.trailer-btn {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
-}
-
+<style scoped>
+.upcoming-section { margin:16px 0; }
+.trailer-strip { display:flex; gap:10px; overflow-x:auto; padding:8px 2px; }
+.trailer-strip button { position:relative; flex:none; width:clamp(144px,16vw,230px); aspect-ratio:16/9; overflow:hidden; border-radius:9px; }
+.trailer-strip img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.trailer-strip span { position:absolute; bottom:0; left:0; width:100%; padding:22px 8px 7px; text-align:left; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:linear-gradient(transparent,#04070d); }
 .trailer-card {
   border-radius: 24px !important;
   overflow: hidden;
@@ -208,8 +140,4 @@ export default {
   background: #05070d;
 }
 
-.next span,
-.prev span {
-  color: #ffffff;
-}
 </style>

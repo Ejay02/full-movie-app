@@ -26,9 +26,26 @@ export function navigate(key) {
       active.click();
       return true;
     }
+    // Keep horizontal steps on the same shelf, even when its selected tile widens.
+    const shelf = active.closest('.shelf-item');
+    if (shelf && (key === 'ArrowRight' || key === 'ArrowLeft')) {
+      const next = key === 'ArrowRight' ? shelf.nextElementSibling : shelf.previousElementSibling;
+      next?.querySelector('.poster-link')?.focus({preventScroll:true});
+      return true;
+    }
+    if (shelf && key === 'ArrowDown' && active.matches('.poster-link')) {
+      shelf.querySelector('.watchlist-btn')?.focus({preventScroll:true});
+      return true;
+    }
+    if (shelf && key === 'ArrowUp' && active.matches('.watchlist-btn')) {
+      shelf.querySelector('.poster-link')?.focus({preventScroll:true});
+      return true;
+    }
     let best = Infinity;
     const from = active.getBoundingClientRect();
     for (const el of items) {
+      if (el.closest('.shelf') && !el.matches('.poster-link')) continue;
+      if (shelf && el.closest('.shelf') === shelf.closest('.shelf')) continue;
       const score = distance(from, el.getBoundingClientRect(), key);
       if (score < best) { best = score; target = el; }
     }
@@ -36,7 +53,7 @@ export function navigate(key) {
   }
   if (target.tabIndex < 0) target.tabIndex = -1;
   target.focus({preventScroll:true});
-  target.scrollIntoView({block:'nearest', inline:'nearest'});
+  if (!target.closest('.shelf-item')) target.scrollIntoView({block:'nearest', inline:'nearest'});
   return true;
 }
 
