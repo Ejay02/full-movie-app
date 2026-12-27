@@ -1,7 +1,15 @@
 <template>
   <div class="our-view-page px-2 px-sm-4 pb-12">
     <!-- Hero Banner with Romantic Glass Aesthetic -->
-    <div class="our-view-hero pa-6 pa-sm-8 mb-6">
+    <div class="room-summary">
+      <strong>{{ roomId }}</strong>
+      <span v-for="person in ['Timi','Ejay']" :key="person">
+        <v-icon x-small :color="$store.getters.isUserOnline(person) ? '#00e676' : '#808895'">mdi-circle</v-icon>
+        {{ person }}{{ person === currentUser ? ' (you)' : '' }}
+      </span>
+      <v-btn small text color="cyan" :aria-expanded="roomExpanded" @click="roomExpanded = !roomExpanded">{{ roomExpanded ? 'Hide' : 'Room & date' }}</v-btn>
+    </div>
+    <div v-show="roomExpanded" class="our-view-hero pa-4 mb-3">
       <div class="d-flex align-center justify-space-between flex-wrap gap-4">
         <div>
           <div class="d-flex align-center flex-wrap gap-2 mb-2">
@@ -999,6 +1007,7 @@ export default {
   },
   data() {
     return {
+      roomExpanded: false,
       activeTab: 0,
       roomId: this.$route.query.room || "date-night",
       currentUser: localStorage.getItem("our_view_user") === "Ejay" ? "Ejay" : "Timi",
@@ -1247,7 +1256,7 @@ export default {
   methods: {
     focusBoard() {
       const board = this.$el.querySelector('.game-night-tab');
-      const cell = board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .whot-card-playable, .keyboard-key, .hand-turn-copy + button');
+      const cell = board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .whot-card-playable, .key-btn, .hand-turn-copy + button');
       (cell || board?.querySelector('.game-mode-selector + div button:enabled'))?.focus();
     },
     initSync() {
@@ -2095,6 +2104,12 @@ export default {
 </script>
 
 <style scoped>
+.room-summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; padding:8px; color:#dae4ef; font-size:14px; }
+.room-summary strong { overflow-wrap:anywhere; }
+.room-summary .v-btn { margin-left:auto; }
+.our-view-page .our-view-tabs { margin-bottom:10px !important; }
+.our-view-page .couples-scoreboard-card { padding:8px 14px !important; margin-bottom:10px !important; }
+@media(max-width:600px) { .room-summary strong { display:none; } .room-summary { font-size:12px; gap:4px 8px; } }
 .board-jump { display:none; }
 .using-remote .board-jump, .tv-mode .board-jump { display:inline-flex; }
 .watch-together-tab { scroll-margin-top: 80px; }
