@@ -113,6 +113,18 @@ async function main() {
     assert.equal(action('Unidentified', 417), 'forward');
     assert.ok(!action('Z',90));
   });
+  await test('Phone Play and OK resume a card even when its remove button had focus', () => {
+    let plays = 0;
+    const card = { querySelector: () => ({ click: () => plays++ }) };
+    const document = { activeElement: { matches: () => true, closest: () => card },
+      querySelector: () => null, querySelectorAll: () => [] };
+    const nav = load('src/services/tvNavigation.js', {}, { document });
+    assert.ok(nav.resumeFocusedCard());
+    assert.ok(nav.navigate('Enter'));
+    assert.equal(plays, 2);
+    document.querySelector = () => ({});
+    assert.equal(nav.resumeFocusedCard(), false);
+  });
   await test('Remote prefers adjacent board cells over diagonals and ignores reverse moves', () => {
     const { distance } = load('src/services/tvNavigation.js');
     const box = (left, top) => ({ left, top, width: 30, height: 30 });

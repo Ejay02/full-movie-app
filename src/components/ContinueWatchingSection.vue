@@ -8,7 +8,7 @@
         v-if="showClear"
         text
         color="grey lighten-2"
-        class="clear-btn"
+        class="clear-btn" data-remote-skip
         @click="clearItems"
       >
         Clear All
@@ -19,42 +19,41 @@
       <v-slide-item v-for="item in items" :key="item.id">
         <v-card class="continue-card my-2" flat>
           <router-link :to="resumeRoute(item)" class="poster-link" :aria-label="`${actionLabel(item)} ${item.title}`">
-            <v-img :src="posterPath(item)" class="continue-poster">
-              <span class="play-caption">▶ {{ actionLabel(item) }}{{ item.episode ? ' · S' + item.season + ' E' + item.episode : '' }}</span>
-              <span v-if="item.digitalRelease" class="release-badge">Digital {{ item.digitalRelease }}</span>
-            </v-img>
-            <v-progress-linear
-              v-if="item.progressPercent && !item.digitalRelease"
-              :value="item.progressPercent"
-              :aria-label="`${item.progressPercent}% watched`"
-              color="error"
-              background-color="grey darken-3"
-              height="3"
-              class="poster-progress"
-            />
-          </router-link>
-
-          <div class="continue-content">
-            <div class="content-top">
-              <div class="content-titles">
-                <div class="continue-title" :title="item.title">{{ item.title }}</div>
-              </div>
-
-              <v-btn
-                icon
-                small
-                class="remove-btn"
-                :aria-label="`Remove ${item.title} from Continue Watching`"
-                @click.stop="removeItem(item.id)"
-              >
-                <v-icon small color="grey lighten-1">mdi-close</v-icon>
-              </v-btn>
+            <div class="continue-art">
+              <v-img :src="posterPath(item)" class="continue-poster">
+                <span class="play-caption">▶ {{ actionLabel(item) }}{{ item.episode ? ' · S' + item.season + ' E' + item.episode : '' }}</span>
+                <span v-if="item.digitalRelease" class="release-badge">Digital {{ item.digitalRelease }}</span>
+              </v-img>
+              <v-progress-linear
+                v-if="item.progressPercent && !item.digitalRelease"
+                :value="item.progressPercent"
+                :aria-label="`${item.progressPercent}% watched`"
+                color="error"
+                background-color="grey darken-3"
+                height="3"
+                class="poster-progress"
+              />
             </div>
-
-          </div>
+            <div class="continue-title" :title="item.title">{{ item.title }}</div>
+          </router-link>
+          <v-btn icon small class="remove-btn" data-remote-skip
+            :aria-label="`Remove ${item.title} from Continue Watching`"
+            @click.stop="pendingRemoval = item">
+            <v-icon small color="white">mdi-close</v-icon>
+          </v-btn>
         </v-card>
       </v-slide-item>
     </v-slide-group>
+    <v-dialog :value="!!pendingRemoval" max-width="380" @input="pendingRemoval = null">
+      <v-card v-if="pendingRemoval" dark class="pa-4">
+        <p>Remove {{ pendingRemoval.title }} from Continue Watching?</p>
+        <v-card-actions>
+          <v-btn text @click="pendingRemoval = null">Cancel</v-btn>
+          <v-spacer />
+          <v-btn text color="pink lighten-2" @click="removeItem(pendingRemoval.id)">Remove</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </section>
 </template>
 
@@ -73,6 +72,7 @@ export default {
       default: false,
     },
   },
+  data: () => ({ pendingRemoval: null }),
   computed: {
     items() {
       return this.$store.getters.continueWatchingItems.map(item => ({
@@ -107,6 +107,7 @@ export default {
       };
     },
     removeItem(itemId) {
+      this.pendingRemoval = null;
       this.$store.dispatch("removeContinueWatching", itemId);
     },
     clearItems() {
@@ -167,7 +168,8 @@ export default {
 .release-badge {
   position: absolute;
   top: 8px;
-  right: 8px;
+  left: 5px;
+  max-width: calc(100% - 44px);
   z-index: 5;
   background: rgba(12, 16, 26, 0.92);
   color: #ffffff;
@@ -180,24 +182,10 @@ export default {
   letter-spacing: 0.05em;
 }
 
-.continue-content {
-  padding: 6px;
-}
-
-.content-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.content-titles {
-  flex: 1;
-  min-width: 0;
-}
-
+.continue-art { position: relative; }
 
 .continue-title {
+  margin: 6px;
   color: rgba(255, 255, 255, 0.94);
   font-size: 0.85rem;
   font-weight: 600;
@@ -211,10 +199,14 @@ export default {
   word-break: break-word;
 }
 
-.remove-btn {
-  margin-top: -2px;
-  margin-right: -2px;
-  flex-shrink: 0;
+.continue-card .remove-btn {
+  position:absolute;
+  top:4px;
+  right:4px;
+  z-index:6;
+  width:32px;
+  height:32px;
+  background:rgba(5,8,18,.85);
 }
 
 .clear-btn {

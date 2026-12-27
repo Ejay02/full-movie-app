@@ -15,7 +15,7 @@
 </template>
 <script>
 import { newSecret, pair } from '@/services/phoneRemote';
-import { navigate } from '@/services/tvNavigation';
+import { navigate, resumeFocusedCard } from '@/services/tvNavigation';
 export default {
   data: () => ({ visible:false, qr:'', failed:false, online:false }),
   mounted() { window.addEventListener('pair-phone', this.open); },
@@ -47,6 +47,7 @@ export default {
     receive(action,value) {
       if (action === 'disconnect') return this.stop();
       if (this.visible) this.visible = false;
+      if (['play','toggle'].includes(action) && resumeFocusedCard()) return;
       if (action === 'home') return this.go('/');
       if (action === 'back') return this.$router.back();
       if (action === 'search') return this.go({path:'/search',query:{q:value}});

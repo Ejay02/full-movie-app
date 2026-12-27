@@ -11,12 +11,22 @@ export function distance(from, to, key) {
   return forward + side * 3 + side * side / forward;
 }
 
+export function resumeFocusedCard() {
+  if (document.querySelector('.v-dialog__content--active,.menuable__content__active')) return false;
+  const link = document.activeElement?.closest('.continue-card')?.querySelector('.poster-link');
+  if (!link) return false;
+  link.click();
+  return true;
+}
+
 export function navigate(key) {
   const layers = Array.from(document.querySelectorAll('.v-dialog__content--active,.v-menu__content.menuable__content__active'));
   layers.sort((a,b) => Number(b.style.zIndex) - Number(a.style.zIndex));
   const root = layers[0] || document;
   const active = document.activeElement;
+  if (key === 'Enter' && active?.matches('[data-remote-skip]')) return resumeFocusedCard();
   const items = Array.from(root.querySelectorAll(controls)).filter(el =>
+    !el.hasAttribute('data-remote-skip') &&
     !el.matches(':disabled,.v-btn--disabled,[aria-disabled="true"],input[type=hidden]') &&
     el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   if (!items.length) return false;
@@ -24,6 +34,12 @@ export function navigate(key) {
   if (items.includes(active)) {
     if (key === 'Enter') {
       active.click();
+      return true;
+    }
+    const card = active.closest('.continue-card');
+    if (card && (key === 'ArrowRight' || key === 'ArrowLeft')) {
+      const next = key === 'ArrowRight' ? card.nextElementSibling : card.previousElementSibling;
+      next?.querySelector('.poster-link')?.focus();
       return true;
     }
     // Keep horizontal steps on the same shelf, even when its selected tile widens.
