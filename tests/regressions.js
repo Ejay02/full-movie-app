@@ -45,6 +45,13 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('Remote prefers adjacent board cells over diagonals and ignores reverse moves', () => {
+    const { distance } = load('src/services/tvNavigation.js');
+    const box = (left, top) => ({ left, top, width: 30, height: 30 });
+    const origin = box(40,40);
+    assert.ok(distance(origin, box(80,40), 'ArrowRight') < distance(origin, box(80,80), 'ArrowRight'));
+    assert.equal(distance(origin, box(40,80), 'ArrowUp'), Infinity);
+  });
   await test('TV remote selects Ejay and saves an avatar immediately, with no extra confirmation', () => {
     const document = {};
     const saved = [];

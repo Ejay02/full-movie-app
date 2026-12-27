@@ -25,6 +25,7 @@ import IdentityOnboardingDialog from "./components/IdentityOnboardingDialog.vue"
 import UserIconSelectorDialog from "./components/UserIconSelectorDialog.vue";
 import CinemaAtmosphere from "./components/CinemaAtmosphere.vue";
 import "./styles/cinematic-motion.css";
+import { onDirection } from './services/tvNavigation';
 import firebaseSync from '@/services/firebaseSync';
 import { AVATAR_STORAGE_KEY, readAvatars } from '@/services/profileAvatars';
 
@@ -41,6 +42,7 @@ export default {
   data: () => ({ stopAvatarSync: null, stopPresence: null, stopPresenceSync: null, stopConnection: null }),
   watch: { '$route.fullPath'() { this.updateActivity(); } },
   mounted() {
+    window.addEventListener('keydown', onDirection, true);
     this.stopAvatarSync = firebaseSync.subscribeToProfileAvatars(this.receiveAvatars);
     window.addEventListener('storage', this.receiveAvatarStorage);
     this.stopPresenceSync = firebaseSync.subscribeToPresence(value => this.$store.commit('SET_PRESENCE', value));
@@ -52,6 +54,7 @@ export default {
     window.addEventListener('room-activity-changed', this.updateActivity);
   },
   beforeDestroy() {
+    window.removeEventListener('keydown', onDirection, true);
     if (this.stopAvatarSync) this.stopAvatarSync();
     window.removeEventListener('storage', this.receiveAvatarStorage);
     this.endPresence();
@@ -87,6 +90,7 @@ export default {
 </script>
 
 <style>
+.using-remote .app-shell :focus { outline: 3px solid #ffce71 !important; outline-offset: -3px; scroll-margin: 86px 8px 60px; }
 :root {
   --font-sans: "Geist", system-ui, sans-serif;
   --font-serif: "Lora", Georgia, serif;

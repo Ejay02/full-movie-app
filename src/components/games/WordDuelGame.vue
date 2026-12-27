@@ -295,6 +295,7 @@ export default {
       this.currentGuess = "";
     },
     handleKeyDown(e) {
+      if (e.defaultPrevented || (e.key === 'Enter' && e.target?.closest?.('button,a,[role="button"]'))) return;
       if (!this.duelState || this.gameLoading || this.gameSaving || this.showCreateChallengeDialog || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
       if (["Enter", "Backspace"].includes(e.key)) e.preventDefault();
       if (this.isGameOver) return;
