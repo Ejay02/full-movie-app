@@ -1,4 +1,12 @@
 <template>
+  <div class="home-page px-2 px-sm-4">
+    <div class="tv-shortcuts">
+      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
+      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
+      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
+    </div>
+    <date-night-resume />
+    <ContinueWatchingSection />
   <div
     v-if="loading"
     class="d-flex justify-center align-center loading-container"
@@ -11,22 +19,14 @@
     ></v-progress-circular>
   </div>
 
-  <v-container v-else-if="errorMessage">
+  <v-container v-if="errorMessage">
     <v-alert outlined type="error" class="mt-6">
       {{ errorMessage }}
     </v-alert>
     <v-btn color="error" class="mt-4" @click="loadHomePage">Try Again</v-btn>
   </v-container>
 
-  <div class="home-page px-2 px-sm-4" v-else>
-    <div class="tv-shortcuts">
-      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
-      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
-      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
-    </div>
-    <date-night-resume />
-    <!-- Continue Watching Section -->
-    <ContinueWatchingSection />
+  <template v-if="!loading && (popularMovies.length || curatedMovies.length || popularShows.length)">
 
     <!-- Curated with 🖤 for You -->
     <div class="section-header">
@@ -80,6 +80,7 @@
     </v-slide-group>
 
     <upcoming-movies />
+  </template>
 
   </div>
 </template>
@@ -118,14 +119,13 @@ export default {
 
       try {
         // Genres must be sequential — fetchTvGenres depends on this.genres being populated first
-        await this.fetchMovieGenres();
-        await this.fetchTvGenres();
-        // Movies, curated picks and shows in parallel
-        await Promise.all([
+        const results = await Promise.allSettled([
+          this.fetchMovieGenres().then(() => this.fetchTvGenres()),
           this.fetchCuratedMovies(),
           this.fetchPopularMovies(),
           this.fetchPopularShows(),
         ]);
+        if (results.some(r => r.status === 'rejected')) this.errorMessage = 'Some titles could not load. Your saved items are still available.';
       } catch (error) {
         this.errorMessage = "Unable to load titles right now.";
         console.log(error);
