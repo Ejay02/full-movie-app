@@ -54,6 +54,7 @@
 </template>
 
 <script>
+import { mediaAction } from '@/services/mediaKeys';
 import firebaseSync from "@/services/firebaseSync";
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { mediaKey, playbackPosition } from "@/services/playbackSync";
@@ -91,6 +92,8 @@ export default {
     },
   },
   mounted() {
+    window.addEventListener('keydown', this.mediaControl);
+    window.addEventListener('remote-media', this.mediaControl);
     this.loadSource();
     this.stops.push(firebaseSync.subscribeToClock((offset) => { this.offset = offset; }));
     this.stops.push(firebaseSync.subscribeToConnection((connected) => { this.connected = connected; }));
@@ -103,6 +106,8 @@ export default {
     this.timer = setInterval(() => { this.tick = Date.now(); }, 1000);
   },
   beforeDestroy() {
+    window.removeEventListener('keydown', this.mediaControl);
+    window.removeEventListener('remote-media', this.mediaControl);
     this.closing = true;
     if (this.sourceRequest) this.sourceRequest.abort();
     clearTimeout(this.recoveryTimer);
@@ -190,6 +195,12 @@ export default {
       });
       player.loadSource(source.sourceUrl);
       player.attachMedia(video);
+    },
+    mediaControl(event) {
+      const action = mediaAction(event);
+      if (!action || !this.connected || !this.playbackLoaded) return;
+      if (action === 'rewind' || action === 'forward') return this.seekTogether(action === 'rewind' ? -10 : 10);
+      if (action === 'toggle' || (action === 'play') !== !!this.shared?.playing) return this.togglePlayback();
     },
     async togglePlayback() {
       if (this.embeddedPlayback) {

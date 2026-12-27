@@ -296,6 +296,7 @@
 </template>
 
 <script>
+import { mediaAction } from '@/services/mediaKeys';
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { providerRoomUrl } from "@/services/providerPlayback";
 import { upcomingDigitalRelease } from "@/services/digitalRelease";
@@ -481,6 +482,7 @@ export default {
     await this.loadPlayDetails();
     this.resetControlsTimer();
     window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("remote-media", this.handleKeyDown);
   },
   beforeDestroy() {
     clearTimeout(this.recoveryTimer);
@@ -495,6 +497,7 @@ export default {
     if (this.controlsTimer) clearTimeout(this.controlsTimer);
     if (this.seekIndicatorTimer) clearTimeout(this.seekIndicatorTimer);
     window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("remote-media", this.handleKeyDown);
   },
   methods: {
     saveWhenHidden() {
@@ -591,6 +594,7 @@ export default {
       const tapToPlay = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches;
       url.searchParams.set('autoplay', tapToPlay ? 'false' : 'true');
       if (this.fallbackStartAt > 0) url.searchParams.set('startAt', this.fallbackStartAt);
+      this.remotePaused = tapToPlay;
       this.fallbackIframeUrl = url.href;
       return true;
     },
@@ -613,6 +617,7 @@ export default {
         this.handlePlaybackEnded();
         return;
       }
+      if (data.event === 'pause' || data.event === 'play') this.remotePaused = data.event === 'pause';
       this.fallbackProgress = { currentTime, duration };
       const second = Math.floor(currentTime);
       if (data.event === 'timeupdate' && Math.abs(second - this.lastTrackedSecond) < 15) return;
@@ -895,6 +900,29 @@ export default {
       }
     },
     handleKeyDown(e) {
+      const action = mediaAction(e);
+      if (action) {
+        this.resetControlsTimer();
+        const player = this.$refs.player;
+        const delta = action === 'rewind' ? -10 : action === 'forward' ? 10 : 0;
+        if (player) {
+          if (delta) this.triggerQuickSeek(delta);
+          else if (action === 'play' || (action === 'toggle' && player.paused)) player.play().catch(() => this.resetControlsTimer());
+          else player.pause();
+        } else if (this.fallbackIframeUrl) {
+          const url = new URL(this.fallbackIframeUrl);
+          const position = this.fallbackProgress?.currentTime ?? this.fallbackStartAt;
+          this.fallbackStartAt = Math.max(0, Math.floor(position + delta));
+          this.fallbackProgress = null;
+          url.searchParams.set('startAt', this.fallbackStartAt);
+          const play = delta ? !this.remotePaused : action === 'play' || (action === 'toggle' && this.remotePaused);
+          this.remotePaused = !play;
+          url.searchParams.set('autoplay', String(play));
+          this.fallbackIframeUrl = url.href;
+        }
+        return;
+      }
+      if (e.defaultPrevented || e.target?.closest?.('button,a,select,[role="button"]')) return;
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
         return;
       }

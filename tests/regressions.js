@@ -45,6 +45,13 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('Media keys distinguish play, seek and typing', () => {
+    const { mediaAction } = load('src/services/mediaKeys.js');
+    const action = (key, keyCode) => mediaAction({ key, keyCode, preventDefault() {} });
+    assert.equal(action('MediaPlayPause'), 'toggle');
+    assert.equal(action('Unidentified', 417), 'forward');
+    assert.ok(!action('Z',90));
+  });
   await test('Remote prefers adjacent board cells over diagonals and ignores reverse moves', () => {
     const { distance } = load('src/services/tvNavigation.js');
     const box = (left, top) => ({ left, top, width: 30, height: 30 });

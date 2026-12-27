@@ -44,6 +44,12 @@ export function onDirection(event) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
       document.querySelector('.v-dialog__content--active .identity-setup')) return;
   const key = keys[event.keyCode] || event.key;
+  if (document.querySelector('.theater-control-bar') && !event.target?.closest?.('button,a,input,select,[role="button"]') &&
+      ['ArrowLeft','ArrowRight','Enter','OK','Select'].includes(key)) {
+    event.preventDefault();
+    window.dispatchEvent(new CustomEvent('remote-media', { detail: key === 'ArrowLeft' ? 'rewind' : key === 'ArrowRight' ? 'forward' : 'toggle' }));
+    return;
+  }
   if (event.target?.matches?.('textarea,select,[contenteditable=true],video') ||
       (event.target?.tagName === 'INPUT' && !['ArrowUp','ArrowDown'].includes(key))) return;
   if (['Back','GoBack','BrowserBack'].includes(key)) {
