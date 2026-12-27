@@ -45,7 +45,12 @@ export default {
   },
 
   data: () => ({ stopAvatarSync: null, stopPresence: null, stopPresenceSync: null, stopConnection: null }),
-  watch: { '$route.fullPath'() { this.updateActivity(); } },
+  watch: {
+    '$route.fullPath'() {
+      if (this.$route.path === '/remote' || !this.stopPresence) this.startPresence();
+      else this.updateActivity();
+    }
+  },
   mounted() {
     if (/SmartTV|Smart-TV|HbbTV|Android TV|AFT\w+|GoogleTV|Tizen|Web0S|WebOS/i.test(navigator.userAgent)) {
       document.documentElement.classList.add('tv-mode');
@@ -57,6 +62,7 @@ export default {
     this.stopConnection = firebaseSync.subscribeToConnection(value => this.$store.commit('SET_PRESENCE_CONNECTED', value));
     this.startPresence();
     window.addEventListener('user-identity-changed', this.startPresence);
+    document.addEventListener('visibilitychange', this.startPresence);
     window.addEventListener('pagehide', this.endPresence);
     window.addEventListener('pageshow', this.startPresence);
     window.addEventListener('room-activity-changed', this.updateActivity);
@@ -70,6 +76,7 @@ export default {
     if (this.stopPresenceSync) this.stopPresenceSync();
     if (this.stopConnection) this.stopConnection();
     window.removeEventListener('user-identity-changed', this.startPresence);
+    document.removeEventListener('visibilitychange', this.startPresence);
     window.removeEventListener('pagehide', this.endPresence);
     window.removeEventListener('pageshow', this.startPresence);
     window.removeEventListener('room-activity-changed', this.updateActivity);
@@ -77,7 +84,7 @@ export default {
   methods: {
     endPresence() { if (this.stopPresence) this.stopPresence(); this.stopPresence = null; },
     startPresence(event) {
-      this.endPresence();
+      if (document.hidden || this.$route.path === '/remote') return this.endPresence();
       const user = typeof event?.detail === 'string' ? event.detail : localStorage.getItem('our_view_user');
       if (['Timi','Ejay'].includes(user) && user !== this.historyUser) {
         this.stopHistory?.();

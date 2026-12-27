@@ -113,6 +113,21 @@ async function main() {
     assert.equal(action('Unidentified', 417), 'forward');
     assert.ok(!action('Z',90));
   });
+  await test('Ejay sees one partner notice across reloads and reconnects until sustained absence', () => {
+    let timer;
+    const notice = load('src/components/PartnerNotice.vue', { '@/services/firebaseSync': {} },
+      { setTimeout(fn) { timer = fn; }, clearTimeout() { timer = null; } }).default;
+    const vm = { user:'Ejay', partner:'Timi', presence:'online' };
+    const update = value => { vm.presence = value; notice.methods.updateNotice.call(vm); };
+    update('online');
+    assert.equal(vm.visible, true);
+    vm.visible = false;
+    update(null); update('online'); update('offline'); update('online');
+    assert.equal(timer, null);
+    assert.equal(vm.visible, false);
+    update('offline'); timer(); update('online');
+    assert.equal(vm.visible, true);
+  });
   await test('Phone Play and OK resume a card even when its remove button had focus', () => {
     let plays = 0;
     const card = { querySelector: () => ({ click: () => plays++ }) };

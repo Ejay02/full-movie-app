@@ -13,29 +13,46 @@ export default {
   data: () => ({ user:null, visible:false, text:'', invite:null }),
   computed: {
     partner() { return this.user === 'Timi' ? 'Ejay' : 'Timi'; },
-    online() { return this.$store.getters.isUserOnline(this.partner); }
+    presence() {
+      if (!this.user || !this.$store.state.presenceConnected) return null;
+      return this.$store.getters.isUserOnline(this.partner) ? 'online' : 'offline';
+    }
   },
   watch: {
-    online(value) {
-      if (value && this.user && !this.invite) {
-        this.text = this.partner + ' is online';
-        this.visible = true;
-      }
-    },
+    presence: 'updateNotice',
     visible(value) { if (!value) this.invite = null; }
   },
   mounted() {
     window.addEventListener('user-identity-changed',this.listen);
     this.listen();
   },
-  beforeDestroy() { this.stop?.(); window.removeEventListener('user-identity-changed',this.listen); },
+  beforeDestroy() { clearTimeout(this.offlineTimer); this.stop?.(); window.removeEventListener('user-identity-changed',this.listen); },
   methods: {
+    updateNotice() {
+      clearTimeout(this.offlineTimer);
+      // A lost connection on this device tells us nothing about the partner.
+      if (!this.presence) return;
+      const key = 'online-notified:' + this.user;
+      if (this.presence === 'offline') {
+        this.offlineTimer = setTimeout(() => {
+          if (this.presence === 'offline') localStorage.setItem(key, 'no');
+        }, 15000);
+        return;
+      }
+      if (localStorage.getItem(key) === 'yes') return;
+      localStorage.setItem(key, 'yes');
+      if (!this.invite) {
+        this.text = this.partner + ' is online';
+        this.visible = true;
+      }
+    },
     listen(event) {
       const user = event?.detail || localStorage.getItem('our_view_user');
       if (!['Timi','Ejay'].includes(user) || user === this.user) return;
       this.stop?.();
       this.visible = false;
       this.user = user;
+      this.updateNotice();
       this.stop = cloud.subscribeInvites(user, invite => {
         if (user !== this.user || invite?.sender !== this.partner ||
             !Number.isFinite(invite.at) || Math.abs(Date.now()-invite.at)>300000 ||
