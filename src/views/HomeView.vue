@@ -19,6 +19,11 @@
   </v-container>
 
   <div class="home-page px-2 px-sm-4" v-else>
+    <div class="tv-shortcuts">
+      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
+      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
+      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
+    </div>
     <date-night-resume />
     <!-- Continue Watching Section -->
     <ContinueWatchingSection />
@@ -256,5 +261,14 @@ export default {
     --home-card-width: 138px;
     --home-card-gap: 10px;
   }
+}
+.tv-shortcuts { display: none; }
+@media (min-width: 700px) {
+  .using-remote .tv-shortcuts, .tv-mode .tv-shortcuts { display:flex; flex-wrap:wrap; gap:16px; margin:12px 0 24px; }
+  :is(.using-remote,.tv-mode) .home-page { --home-card-width: clamp(182px, 19vw, 288px); --home-card-gap: 18px; }
+  :is(.using-remote,.tv-mode) .home-carousel-card .title-text { font-size: clamp(16px,1.4vw,22px); }
+  :is(.using-remote,.tv-mode) .home-carousel-card .v-card__title.card-title { height: 74px; }
+  :is(.using-remote,.tv-mode) .home-carousel-card:focus-within { box-shadow: inset 0 0 0 3px #ffce71; transform: translateY(-4px); }
+  :is(.using-remote,.tv-mode) .home-page .section-title { font-size: clamp(24px,2.3vw,40px); }
 }
 </style>

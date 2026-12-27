@@ -42,6 +42,9 @@ export default {
   data: () => ({ stopAvatarSync: null, stopPresence: null, stopPresenceSync: null, stopConnection: null }),
   watch: { '$route.fullPath'() { this.updateActivity(); } },
   mounted() {
+    if (/SmartTV|Smart-TV|HbbTV|Android TV|AFT\w+|GoogleTV|Tizen|Web0S|WebOS/i.test(navigator.userAgent)) {
+      document.documentElement.classList.add('tv-mode');
+    }
     window.addEventListener('keydown', onDirection, true);
     this.stopAvatarSync = firebaseSync.subscribeToProfileAvatars(this.receiveAvatars);
     window.addEventListener('storage', this.receiveAvatarStorage);
