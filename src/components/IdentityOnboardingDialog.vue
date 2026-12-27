@@ -41,7 +41,11 @@ export default {
   },
   mounted() {
     let complete = false;
-    try { complete = localStorage.getItem('profile-setup-v2') === 'complete' && validProfile(localStorage.getItem('our_view_user')); } catch (_) { /* Ask for a session profile. */ }
+    try {
+      const user = localStorage.getItem('our_view_user');
+      complete = validProfile(user) && (localStorage.getItem('profile-setup-v2') === 'complete' ||
+        !!avatarById(this.$store.state.profileAvatars[user]?.id));
+    } catch (_) { /* Ask for a session profile. */ }
     this.canClose = complete;
     this.showDialog = !complete;
     window.addEventListener('open-identity-selector', this.open);

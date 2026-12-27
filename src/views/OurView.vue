@@ -1000,9 +1000,7 @@ export default {
     return {
       activeTab: 0,
       roomId: this.$route.query.room || "date-night",
-      currentUser: (this.$route.query.user === "Ejay" || this.$route.query.user === "Timi")
-        ? this.$route.query.user
-        : (localStorage.getItem("our_view_user") || "Timi"),
+      currentUser: localStorage.getItem("our_view_user") === "Ejay" ? "Ejay" : "Timi",
       timiIcon: localStorage.getItem("timi_user_icon") || "mdi-crown",
       ejayIcon: localStorage.getItem("ejay_user_icon") || "mdi-lightning-bolt",
       copiedLink: false,
@@ -1159,11 +1157,6 @@ export default {
       localStorage.setItem("our_view_user", newVal);
       window.dispatchEvent(new CustomEvent("user-identity-changed", { detail: newVal }));
     },
-    "$route.query.user"(newUser) {
-      if (newUser && (newUser === "Timi" || newUser === "Ejay") && newUser !== this.currentUser) {
-        this.currentUser = newUser;
-      }
-    },
     activeProviderId(newVal) {
       localStorage.setItem("preferred_stream_server", newVal);
       if (this.activeMedia) {
@@ -1216,11 +1209,8 @@ export default {
   mounted() {
     this.startCountdownTimer();
     this.scrollChatToBottom();
-    window.addEventListener("user-identity-changed", (e) => {
-      if (e && e.detail) {
-        this.currentUser = e.detail;
-      }
-    });
+    this.receiveProfile = e => { if (['Timi','Ejay'].includes(e.detail)) this.currentUser = e.detail; };
+    window.addEventListener("user-identity-changed", this.receiveProfile);
     window.addEventListener("user-icons-updated", (e) => {
       if (e && e.detail) {
         this.timiIcon = e.detail.timiIcon || this.timiIcon;
@@ -1237,6 +1227,7 @@ export default {
     }
   },
   beforeDestroy() {
+    window.removeEventListener("user-identity-changed", this.receiveProfile);
     if (this.firebaseUnsubscribers && this.firebaseUnsubscribers.length) {
       this.firebaseUnsubscribers.forEach((unsub) => {
         if (typeof unsub === "function") unsub();
