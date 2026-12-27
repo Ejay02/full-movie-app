@@ -27,7 +27,6 @@ export default {
   data: () => ({
     icons: {
       "mdi-github": "https://github.com/Ejay02",
-      "mdi-linkedin": "https://www.linkedin.com/in/ejakpovi/",
     },
   }),
 };
