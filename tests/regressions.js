@@ -307,6 +307,25 @@ async function main() {
     const tv = component.methods.resumeRoute({ mediaType: 'tv', mediaId: 42, season: 2, episode: 4 });
     assert.equal(tv.path, '/watch/tv/42'); assert.equal(tv.query.season, '2'); assert.equal(tv.query.episode, '4');
   });
+  await test('Native startup restores sound and blocked autoplay gets an audible retry', async () => {
+    const { enableSound } = load('src/services/mediaKeys.js');
+    const player = { muted:true, defaultMuted:true, volume:0, play:async () => { throw { name:'NotAllowedError' }; } };
+    enableSound(player);
+    assert.equal(player.muted, false);
+    assert.equal(player.defaultMuted, false);
+    assert.ok(player.volume > 0);
+    const { methods } = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': {} }).default;
+    const vm = { $refs:{ player }, $nextTick() {} };
+    await methods.playNative.call(vm);
+    assert.equal(vm.needsGesture, true);
+    player.volume = 0.4;
+    player.muted = true;
+    player.play = async () => methods.handlePlay.call(vm);
+    await methods.playNative.call(vm);
+    assert.equal(vm.needsGesture, false);
+    assert.equal(player.muted, false);
+    assert.equal(player.volume, 0.4);
+  });
   await test('Solo resume survives early zero events and waits for usable HLS duration', () => {
     const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': { getPersonalMediaSource: () => null } }).default;
     const player = { readyState: 1, currentTime: 0, duration: Infinity };
@@ -358,10 +377,10 @@ async function main() {
     assert.equal(shelf.methods.resumeRoute(card).path, '/movie/1368337');
   });
   await test('Solo playback falls back in app after provider denial and preserves resume', async () => {
-    let touchLayout = true;
+    let touchLayout = true, remote = false;
     const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': { getPersonalMediaSource: () => null } }, {
       AbortController, URLSearchParams, clearTimeout,
-      window: { matchMedia: () => ({ matches: touchLayout }) },
+      window: { matchMedia: () => ({ matches: touchLayout }), document: { documentElement: { classList: { contains: () => remote } } } },
       fetch: async () => ({ ok: false, json: async () => ({ code: 'provider_denied', message: 'Provider denied' }) }),
     }).default;
     const frame = {};
@@ -408,6 +427,9 @@ async function main() {
     assert.equal(new URL(component.fallbackIframeUrl).pathname, '/tv/361743/2/3');
     assert.equal(new URL(component.fallbackIframeUrl).searchParams.has('startAt'), false);
     assert.equal(new URL(component.fallbackIframeUrl).searchParams.get('autoplay'), 'true');
+    remote = true;
+    component.openFallbackPlayer();
+    assert.equal(new URL(component.fallbackIframeUrl).searchParams.get('autoplay'), 'false');
   });
   await test('Crossword grids have matching intersections and no unintended words', () => {
     for (const puzzle of crossword.CROSSWORDS) {

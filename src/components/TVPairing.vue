@@ -46,6 +46,7 @@ export default {
     },
     receive(action,value) {
       if (action === 'disconnect') return this.stop();
+      document.documentElement.classList.add('using-remote');
       if (this.visible) this.visible = false;
       if (['play','toggle'].includes(action) && resumeFocusedCard()) return;
       if (action === 'home') return this.go('/');
@@ -63,7 +64,6 @@ export default {
       }
       if (action === 'queue' || action === 'games') return this.go('/our-view?tab='+action);
       if (action.startsWith('Arrow') || action === 'Enter') {
-        document.documentElement.classList.add('using-remote');
         this.$nextTick(() => navigate(action));
         return;
       }

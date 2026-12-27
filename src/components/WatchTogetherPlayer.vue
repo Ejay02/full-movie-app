@@ -29,7 +29,7 @@
       <div v-else-if="embeddedPlayback" class="source-loading">
         Ready at {{ formatTime(sharedPosition) }}
       </div>
-      <v-btn v-if="needsGesture && shared && shared.playing && nativeSource" class="join-playback" color="cyan" dark @click="restorePlayback">Tap to join playback</v-btn>
+      <v-btn v-if="needsGesture && shared && shared.playing && nativeSource" class="join-playback" color="cyan" dark @click="restorePlayback">Play with sound</v-btn>
     </div>
     <div v-if="nativeSource || !error" class="pa-3 d-flex flex-wrap align-center gap-2">
       <v-btn v-if="nativeSource || embeddedPlayback" small color="cyan" class="black--text text-none" :disabled="!connected || !playbackLoaded" @click="togglePlayback">{{ shared && shared.playing ? 'Pause together' : 'Play together' }}</v-btn>
@@ -54,7 +54,7 @@
 </template>
 
 <script>
-import { mediaAction } from '@/services/mediaKeys';
+import { enableSound, mediaAction } from '@/services/mediaKeys';
 import firebaseSync from "@/services/firebaseSync";
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { mediaKey, playbackPosition } from "@/services/playbackSync";
@@ -192,6 +192,7 @@ export default {
       const video = this.$refs.video;
       const source = this.nativeSource;
       if (!video || !source) return;
+      enableSound(video);
       if (this.hls) { this.hls.destroy(); this.hls = null; }
       const isHls = source.mimeType?.includes('mpegurl') || /\.m3u8(?:\?|$)/i.test(source.sourceUrl);
       if (!isHls) { video.src = source.sourceUrl; return; }

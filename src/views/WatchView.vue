@@ -97,7 +97,6 @@
           <video
             ref="player"
             controls
-            autoplay
             playsinline
             preload="metadata"
             class="theater-video-player"
@@ -124,6 +123,9 @@
               :default="!!track.default"
             />
           </video>
+          <v-btn v-if="needsGesture" class="sound-start" color="cyan" @click="playNative">
+            <v-icon left>mdi-volume-high</v-icon>Play with sound
+          </v-btn>
 
           <!-- Native Seek Overlays (FF 10 & Backward 10) -->
           <div class="theater-seek-overlay">
@@ -296,7 +298,7 @@
 </template>
 
 <script>
-import { mediaAction } from '@/services/mediaKeys';
+import { enableSound, mediaAction } from '@/services/mediaKeys';
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { providerRoomUrl } from "@/services/providerPlayback";
 import { upcomingDigitalRelease } from "@/services/digitalRelease";
@@ -315,6 +317,7 @@ export default {
       loading: true,
       errorMessage: "",
       hasRestoredPosition: false,
+      needsGesture: false,
       lastTrackedSecond: -15,
       bufferingTimeout: null,
 
@@ -568,6 +571,8 @@ export default {
       const player = this.$refs.player;
       const source = this.activeSource;
       if (!player || !source || this._isDestroyed) return;
+      this.needsGesture = false;
+      enableSound(player);
       const isHls = source.mimeType?.includes('mpegurl') || /\.m3u8(?:\?|$)/i.test(source.sourceUrl);
       if (!isHls) { player.src = source.sourceUrl; return; }
       const { default: Hls } = await import('hls.js');
@@ -603,8 +608,10 @@ export default {
       const duration = Number(saved?.duration);
       this.fallbackStartAt = Math.max(0, duration > 0 ? Math.min(savedTime, Math.floor(duration - 5)) : savedTime);
       const url = new URL(playerUrl);
-      // A tap inside the player lets mobile browsers start with sound.
-      const tapToPlay = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches;
+      // A phone command cannot grant sound permission inside a TV iframe.
+      const classes = window.document?.documentElement.classList;
+      const tapToPlay = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches ||
+        classes?.contains('tv-mode') || classes?.contains('using-remote') || false;
       url.searchParams.set('autoplay', tapToPlay ? 'false' : 'true');
       if (this.fallbackStartAt > 0) url.searchParams.set('startAt', this.fallbackStartAt);
       this.remotePaused = tapToPlay;
@@ -755,8 +762,23 @@ export default {
         player.currentTime = Math.min(savedTime, Math.max(player.duration - 5, 0));
       }
       this.hasRestoredPosition = true;
+      if (player.paused) this.playNative();
+    },
+    async playNative() {
+      const player = this.$refs.player;
+      if (!player) return;
+      if (this.needsGesture) enableSound(player);
+      try {
+        await player.play();
+      } catch (error) {
+        if (player === this.$refs.player && error.name === 'NotAllowedError') {
+          this.needsGesture = true;
+          this.$nextTick(() => this.$el.querySelector('.sound-start')?.focus());
+        }
+      }
     },
     handlePlay() {
+      this.needsGesture = false;
       const player = this.$refs.player;
       if (!this.hasRestoredPosition) return;
       this.recordContinueWatching({
@@ -924,7 +946,7 @@ export default {
         const delta = action === 'rewind' ? -10 : action === 'forward' ? 10 : 0;
         if (player) {
           if (delta) this.triggerQuickSeek(delta);
-          else if (action === 'play' || (action === 'toggle' && player.paused)) player.play().catch(() => this.resetControlsTimer());
+          else if (action === 'play' || (action === 'toggle' && player.paused)) this.playNative();
           else player.pause();
         } else if (this.fallbackIframeUrl) {
           const url = new URL(this.fallbackIframeUrl);
@@ -957,7 +979,7 @@ export default {
         } else if (e.key === " ") {
           e.preventDefault();
           if (player.paused) {
-            player.play();
+            this.playNative();
           } else {
             player.pause();
           }
@@ -1107,6 +1129,8 @@ export default {
   justify-content: center;
   align-items: center;
 }
+
+.native-theater-wrapper .sound-start { position: absolute; z-index: 10; }
 
 .native-theater-wrapper {
   width: 100%;

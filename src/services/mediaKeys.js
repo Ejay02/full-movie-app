@@ -13,3 +13,9 @@ export function mediaAction(event) {
   if (action) event.preventDefault();
   return event.repeat && action === 'toggle' ? null : action;
 }
+
+export function enableSound(video) {
+  video.defaultMuted = false;
+  video.muted = false;
+  if (video.volume === 0) video.volume = 1;
+}
