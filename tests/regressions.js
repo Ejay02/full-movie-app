@@ -387,6 +387,8 @@ async function main() {
       $refs:{fallbackPlayer:{contentWindow:frame}} };
     for (const [name, method] of Object.entries(view.methods)) vm[name] = method.bind(vm);
     vm.openFallbackPlayer();
+    assert.equal(new URL(vm.fallbackIframeUrl).pathname, '/embed/tv/226174/1/13');
+    vm.nextServer();
     const first = new URL(vm.fallbackIframeUrl);
     assert.equal(first.searchParams.get('fallback_url'), origin + '/stream-failed.html');
     const failure = {origin,source:frame,data:'stream-unavailable'};
@@ -395,10 +397,11 @@ async function main() {
     assert.equal(vm.fallbackIframeUrl, first.href);
     vm.handleFallbackPlayerMessage(failure);
     const next = new URL(vm.fallbackIframeUrl);
-    assert.equal(next.origin + next.pathname, 'https://vixsrc.to/tv/226174/1/13');
+    assert.equal(next.origin + next.pathname, 'https://vidsrc.io/embed/tv/226174/1/13');
     assert.equal(next.searchParams.get('startAt'), '103');
     vm.handleFallbackPlayerMessage(failure);
     assert.equal(next.href, vm.fallbackIframeUrl);
+    vm.nextServer();
     let reloads = 0;
     vm.preparePlayback = () => reloads++;
     vm.handleKeyDown({type:'remote-media',detail:'nextServer'});
@@ -672,7 +675,7 @@ async function main() {
     const alternate = roomPlayer();
     alternate.shared = second.shared;
     alternate.mediaControl({type:'remote-media', detail:'nextServer'});
-    assert.equal(new URL(alternate.embedSrc).origin, 'https://vixsrc.to');
+    assert.equal(new URL(alternate.embedSrc).origin, 'https://vidsrc.io');
     assert.equal(new URL(alternate.embedSrc).searchParams.get('startAt'), '20');
     const revision = second.embedRevision;
     await first.send(22, true, false);

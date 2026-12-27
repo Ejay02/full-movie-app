@@ -59,7 +59,7 @@ import { enableSound, mediaAction } from '@/services/mediaKeys';
 import firebaseSync from "@/services/firebaseSync";
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { mediaKey, playbackPosition } from "@/services/playbackSync";
-import { failedEmbed, playbackUrl, providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
+import { failedEmbed, playbackUrl, preferAlternate, providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
 
 export default {
   props: { media: Object, roomId: String, currentUser: String },
@@ -148,7 +148,7 @@ export default {
       const generation = ++this.sourceGeneration;
       if (this.sourceRequest) this.sourceRequest.abort();
       this.error = '';
-      this.alternateServer = false;
+      this.alternateServer = preferAlternate(this.roomProviderUrl);
       this.providerDenied = false;
       this.embedSrc = '';
       this.appliedEmbedCommand = null;
@@ -220,12 +220,13 @@ export default {
       player.attachMedia(video);
     },
     checkEmbed(event) {
-      if (this.embedSrc && !this.alternateServer && failedEmbed(event, this.$refs.embed, window.location.origin)) this.nextServer();
+      if (this.embedSrc && !this.alternateServer && failedEmbed(event, this.$refs.embed, window.location.origin)) this.nextServer(true);
     },
-    nextServer() {
+    nextServer(failed = false) {
       if (this.directSource || !this.roomProviderUrl) return;
-      if (this.alternateServer) return this.loadSource();
-      this.alternateServer = this.embeddedPlayback;
+      const preferred = preferAlternate(this.roomProviderUrl);
+      if (failed !== true && this.embeddedPlayback && this.alternateServer !== preferred) return this.loadSource();
+      this.alternateServer = failed === true || (this.embeddedPlayback ? !preferred : preferred);
       this.sourceGeneration++;
       this.sourceRequest?.abort();
       clearTimeout(this.recoveryTimer);
@@ -301,7 +302,7 @@ export default {
       const command = this.shared.controlId || this.shared.watchRequestId || '';
       if (!force && this.embedSrc && this.appliedEmbedCommand === command) return;
       const url = playbackUrl(this.roomProviderUrl, this.alternateServer, window.location?.origin);
-      url.searchParams.set('autoplay', 'true');
+      url.searchParams.set('autoplay', this.alternateServer ? '1' : 'true');
       url.searchParams.set('startAt', Math.floor(this.currentSharedPosition()));
       this.appliedEmbedCommand = command;
       this.embedSrc = url.href;

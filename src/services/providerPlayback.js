@@ -18,9 +18,7 @@ export function providerRoomUrl(type, id, season, episode) {
 export function playbackUrl(primary, alternate, origin) {
   const url = new URL(primary);
   if (alternate) {
-    const backup = new URL(url.pathname, 'https://vixsrc.to');
-    backup.searchParams.set('lang', 'en');
-    return backup;
+    return new URL('/embed' + url.pathname, 'https://vidsrc.io');
   }
   if (origin) url.searchParams.set('fallback_url', new URL('/stream-failed.html', origin).href);
   return url;
@@ -29,4 +27,17 @@ export function playbackUrl(primary, alternate, origin) {
 export function failedEmbed(event, frame, origin) {
   return !!frame && event.source === frame.contentWindow && event.origin === origin &&
     event.data === 'stream-unavailable';
+}
+
+// Override only confirmed failures. Keep the usual player for the rest of the series.
+export function preferAlternate(playerUrl) {
+  return !!playerUrl && new URL(playerUrl).pathname === '/tv/226174/1/13';
+}
+
+export function playerEvent(message) {
+  if (message?.type !== 'PLAYER_EVENT' || !message.data) return null;
+  const data = message.data;
+  if (data.event) return data;
+  const event = { playing:'timeupdate', paused:'pause', completed:'ended', seeked:'seeked' }[data.player_status];
+  return { event, currentTime:data.player_progress, duration:data.player_duration };
 }

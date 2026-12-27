@@ -300,7 +300,7 @@
 <script>
 import { enableSound, mediaAction } from '@/services/mediaKeys';
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
-import { failedEmbed, playbackUrl, providerRoomUrl } from "@/services/providerPlayback";
+import { failedEmbed, playbackUrl, playerEvent, preferAlternate, providerRoomUrl } from "@/services/providerPlayback";
 import { upcomingDigitalRelease } from "@/services/digitalRelease";
 
 function createInitialMedia() {
@@ -600,7 +600,7 @@ export default {
     handleNativeError() {
       if (!this.sourceLoading) this.recoverStream();
     },
-    openFallbackPlayer(alternate = false) {
+    openFallbackPlayer(alternate) {
       const playerUrl = providerRoomUrl(this.mediaType, this.mediaId, this.selectedSeason, this.selectedEpisode);
       if (!playerUrl) return false;
       const saved = this.continueWatchingEntry;
@@ -608,13 +608,14 @@ export default {
       const savedTime = sameEpisode ? Math.floor(Number(saved?.currentTime) || 0) : 0;
       const duration = Number(saved?.duration);
       this.fallbackStartAt = Math.max(0, duration > 0 ? Math.min(savedTime, Math.floor(duration - 5)) : savedTime);
+      if (alternate === undefined) alternate = preferAlternate(playerUrl);
       this.alternateServer = alternate;
       const url = playbackUrl(playerUrl, alternate, window.location?.origin);
       // A phone command cannot grant sound permission inside a TV iframe.
       const classes = window.document?.documentElement.classList;
       const tapToPlay = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches ||
         classes?.contains('tv-mode') || classes?.contains('using-remote') || false;
-      url.searchParams.set('autoplay', tapToPlay ? 'false' : 'true');
+      url.searchParams.set('autoplay', alternate ? '1' : (tapToPlay ? 'false' : 'true'));
       if (this.fallbackStartAt > 0) url.searchParams.set('startAt', this.fallbackStartAt);
       this.remotePaused = tapToPlay;
       this.fallbackIframeUrl = url.href;
@@ -622,15 +623,15 @@ export default {
     },
     handleFallbackPlayerMessage(event) {
       if (this.fallbackIframeUrl && !this.alternateServer &&
-          failedEmbed(event, this.$refs.fallbackPlayer, window.location?.origin)) return this.nextServer();
+          failedEmbed(event, this.$refs.fallbackPlayer, window.location?.origin)) return this.nextServer(true);
       if (!this.fallbackIframeUrl || event.origin !== new URL(this.fallbackIframeUrl).origin ||
           event.source !== this.$refs.fallbackPlayer?.contentWindow) return;
       let message = event.data;
       if (typeof message === 'string') {
         try { message = JSON.parse(message); } catch (_) { return; }
       }
-      const data = message?.data;
-      if (message?.type !== 'PLAYER_EVENT' || !data ||
+      const data = playerEvent(message);
+      if (!data ||
           !['play', 'pause', 'seeked', 'timeupdate', 'ended'].includes(data.event)) return;
       const { currentTime, duration } = data;
       if (!Number.isFinite(currentTime) || !Number.isFinite(duration) || currentTime < 0 || duration <= 0 || currentTime > duration + 1) return;
@@ -641,7 +642,7 @@ export default {
         this.handlePlaybackEnded();
         return;
       }
-      if (data.event === 'pause' || data.event === 'play') this.remotePaused = data.event === 'pause';
+      if (data.event === 'pause' || data.event === 'play' || data.event === 'timeupdate') this.remotePaused = data.event === 'pause';
       this.fallbackProgress = { currentTime, duration };
       const second = Math.floor(currentTime);
       if (data.event === 'timeupdate' && Math.abs(second - this.lastTrackedSecond) < 15) return;
@@ -667,7 +668,7 @@ export default {
       this.showNextEpisodeCountdown = false;
       this.clearCountdown();
 
-      // Start in the app-controlled player; backup servers remain an explicit choice.
+      // Start with the native source before trying embedded playback.
       this.activeProviderId = this.hasPersonalSource
         ? "personal"
         : "native";
@@ -916,10 +917,11 @@ export default {
     handleIframeLoaded() {
       this.clearBufferingCheck();
     },
-    nextServer() {
+    nextServer(failed = false) {
       if (this.activeProviderId !== 'native') return;
       const alternate = !!this.fallbackIframeUrl;
-      if (alternate && this.alternateServer) return this.preparePlayback();
+      const preferred = preferAlternate(providerRoomUrl(this.mediaType, this.mediaId, this.selectedSeason, this.selectedEpisode));
+      if (failed !== true && alternate && this.alternateServer !== preferred) return this.preparePlayback();
       this.saveCurrentProgress();
       clearTimeout(this.recoveryTimer);
       this.recoveryTimer = null;
@@ -928,7 +930,7 @@ export default {
       this.sourceLoading = false;
       this.streamError = '';
       this.qualityLevels = [];
-      this.openFallbackPlayer(alternate);
+      this.openFallbackPlayer(failed === true || (alternate ? !preferred : preferred));
       this.switchToastMessage = 'Trying server ' + (alternate ? '3' : '2');
       this.showSwitchToast = true;
       clearTimeout(this.switchToastTimer);
@@ -955,6 +957,13 @@ export default {
           else player.pause();
         } else if (this.fallbackIframeUrl) {
           const url = new URL(this.fallbackIframeUrl);
+          if (this.alternateServer) {
+            const command = delta ? (delta > 0 ? 'seek+10' : 'seek-10') :
+              (action === 'toggle' ? (this.remotePaused ? 'play' : 'pause') : action);
+            if (!delta) this.remotePaused = command === 'pause';
+            this.$refs.fallbackPlayer?.contentWindow.postMessage({ player:true, action:command }, url.origin);
+            return;
+          }
           const position = this.fallbackProgress?.currentTime ?? this.fallbackStartAt;
           this.fallbackStartAt = Math.max(0, Math.floor(position + delta));
           this.fallbackProgress = null;
