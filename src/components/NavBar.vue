@@ -6,8 +6,23 @@
         Timi's Stream
       </v-btn>
 
-      <!-- <v-btn text class="ml-2">Contact</v-btn> -->
       <v-spacer></v-spacer>
+
+      <button ref="searchToggle" class="mobile-search-toggle" type="button"
+        aria-label="Search movies and TV shows" aria-controls="mobile-search"
+        :aria-expanded="String(mobileSearchOpen)" @click="openMobileSearch">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7.25" />
+          <path d="M16 16l5 5" />
+        </svg>
+      </button>
+      <form id="mobile-search" ref="mobileForm" hidden role="search"
+        @submit.prevent="triggerSearch" @keydown.esc.prevent="closeMobileSearch">
+        <input ref="mobileInput" v-model="searchQuery" type="search" enterkeyhint="search"
+          aria-label="Search movies and TV shows" placeholder="Movies and TV shows" />
+        <button type="submit" :disabled="!searchQuery || !searchQuery.trim()">Search</button>
+        <button type="button" aria-label="Close search" @click="closeMobileSearch">×</button>
+      </form>
 
       <v-menu offset-y content-class="mobile-navigation-menu" max-height="80vh">
         <template #activator="{ on, attrs }">
@@ -244,7 +259,8 @@ export default {
   name: "NavBar",
   data() {
     return {
-      searchQuery: this.$route.query.q || "",
+      mobileSearchOpen: false,
+      searchQuery: String(this.$route.query.q || ""),
       mobileLinks: [
         { to: '/', label: 'Home', icon: 'mdi-home-outline' },
         { to: '/movies', label: 'Movies', icon: 'mdi-movie-outline' },
@@ -272,8 +288,11 @@ export default {
     },
   },
   watch: {
+    "$route.fullPath"() {
+      if (this.mobileSearchOpen) this.closeMobileSearch();
+    },
     "$route.query.q"(newVal) {
-      this.searchQuery = newVal || "";
+      this.searchQuery = String(newVal || "");
     },
   },
   mounted() {
@@ -294,8 +313,21 @@ export default {
 
       return this.$route.path.startsWith(path);
     },
+    openMobileSearch() {
+      this.mobileSearchOpen = true;
+      // Focus in the tap handler so mobile browsers can show their keyboard.
+      this.$refs.mobileForm.hidden = false;
+      this.$refs.mobileInput.focus();
+      this.$refs.mobileInput.select();
+    },
+    closeMobileSearch() {
+      this.mobileSearchOpen = false;
+      this.$refs.mobileForm.hidden = true;
+      this.$refs.searchToggle.focus();
+    },
     triggerSearch() {
       const q = this.searchQuery ? this.searchQuery.trim() : "";
+      if (q && this.mobileSearchOpen) this.closeMobileSearch();
       if (!q) {
         return;
       }
@@ -463,9 +495,29 @@ export default {
 }
 @media (max-width: 600px) {
   .glass-nav .search-bar { display: none !important; }
+  .glass-nav .mobile-search-toggle {
+    display: grid; place-items: center; flex: 0 0 44px; height: 44px;
+    border-radius: 50%; color: #fff;
+  }
+  .glass-nav #mobile-search:not([hidden]) {
+    position: absolute; inset: 0; z-index: 2; display: flex; align-items: center;
+    background: #0c1220; border-radius: 22px; padding-left: 12px;
+  }
+  #mobile-search input { flex: 1; min-width: 0; color: white; font-size: 16px; padding: 9px; }
+  #mobile-search input::placeholder { color: #adb8ca; }
+  #mobile-search button { min-width: 44px; height: 44px; font-size: 26px; }
+  #mobile-search button[type=submit] { color: #5deaff; font-size: 14px; font-weight: 600; }
+  #mobile-search button:disabled { opacity: .5; }
   .glass-nav .v-toolbar__content { padding: 0 8px !important; }
   .glass-nav.px-4 { padding: 0 !important; }
   .glass-nav .brand-btn { padding: 0 8px; margin-left: 0 !important; font-size: .95rem !important; }
+}
+@media (min-width: 601px) {
+  .mobile-search-toggle, #mobile-search { display: none; }
+}
+@media (max-width: 360px) {
+  .glass-nav .brand-btn .v-icon { display: none; }
+  .glass-nav .brand-btn.v-btn { padding: 0 3px; font-size: .85rem !important; }
 }
 @media (max-width: 760px) {
   .glass-nav {

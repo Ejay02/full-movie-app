@@ -45,6 +45,22 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('Mobile header search focuses immediately, submits trimmed text and closes', () => {
+    const { methods } = load('src/components/NavBar.vue').default;
+    let focused, route;
+    const vm = { ...methods, searchQuery:'  Dune  ',
+      $refs:{ mobileForm:{hidden:true}, mobileInput:{ focus(){ focused='input'; }, select(){} },
+        searchToggle:{focus(){focused='toggle';}} },
+      $router:{ push(value){ route=value; return Promise.resolve(); } } };
+    vm.openMobileSearch();
+    assert.equal(focused,'input');
+    assert.equal(vm.$refs.mobileForm.hidden,false);
+    vm.triggerSearch();
+    assert.equal(route.path,'/search');
+    assert.equal(route.query.q,'Dune');
+    assert.equal(vm.$refs.mobileForm.hidden,true);
+    assert.equal(focused,'toggle');
+  });
   await test('Compact shelves skip empty rows and switch preview even for matching movie and TV IDs', () => {
     const view = load('src/components/PosterShelves.vue', {'./MovieCard.vue':{}, './TvCard.vue':{}}).default;
     const state = { ...view.data(), genres:[{id:1,name:'Drama'}], rows:[
