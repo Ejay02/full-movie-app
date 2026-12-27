@@ -42,7 +42,7 @@
         </div>
 
         <div class="d-flex align-center flex-wrap gap-2">
-          <span class="caption cyan--text mr-2">Cinema Player</span>
+          <v-btn v-if="activeProviderId === 'native'" small text color="cyan" @click="nextServer">Next server</v-btn>
           <v-btn small text color="cyan" @click="preparePlayback">Reload video</v-btn>
           <label v-if="qualityLevels.length" class="solo-quality">Quality <select v-model.number="quality" aria-label="Video quality" @change="setQuality"><option :value="-1">Auto</option><option v-for="level in qualityLevels" :key="level.index" :value="level.index">{{ level.label }}</option></select></label>
 
@@ -182,7 +182,7 @@
         <div v-else class="iframe-theater-wrapper">
           <iframe
             v-if="fallbackIframeUrl"
-            ref="fallbackPlayer"
+            ref="fallbackPlayer" :key="fallbackIframeUrl"
             title="Cinema Player"
             allowfullscreen
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -300,7 +300,7 @@
 <script>
 import { enableSound, mediaAction } from '@/services/mediaKeys';
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
-import { providerRoomUrl } from "@/services/providerPlayback";
+import { failedEmbed, playbackUrl, providerRoomUrl } from "@/services/providerPlayback";
 import { upcomingDigitalRelease } from "@/services/digitalRelease";
 
 function createInitialMedia() {
@@ -338,6 +338,7 @@ export default {
       sourceLoading: false,
       streamError: "",
       fallbackIframeUrl: "",
+      alternateServer: false,
       fallbackStartAt: 0,
       fallbackProgress: null,
       sourceRequest: null,
@@ -514,7 +515,7 @@ export default {
     },
     setQuality() { if (this.hlsPlayer) this.hlsPlayer.currentLevel = this.quality; },
     recoverStream() {
-      if (this._isDestroyed || this.recoveryTimer) return;
+      if (this._isDestroyed || this.recoveryTimer || this.fallbackIframeUrl) return;
       this.saveCurrentProgress();
       if (this.recoveryAttempts >= 2) {
         this.streamError = '';
@@ -599,7 +600,7 @@ export default {
     handleNativeError() {
       if (!this.sourceLoading) this.recoverStream();
     },
-    openFallbackPlayer() {
+    openFallbackPlayer(alternate = false) {
       const playerUrl = providerRoomUrl(this.mediaType, this.mediaId, this.selectedSeason, this.selectedEpisode);
       if (!playerUrl) return false;
       const saved = this.continueWatchingEntry;
@@ -607,7 +608,8 @@ export default {
       const savedTime = sameEpisode ? Math.floor(Number(saved?.currentTime) || 0) : 0;
       const duration = Number(saved?.duration);
       this.fallbackStartAt = Math.max(0, duration > 0 ? Math.min(savedTime, Math.floor(duration - 5)) : savedTime);
-      const url = new URL(playerUrl);
+      this.alternateServer = alternate;
+      const url = playbackUrl(playerUrl, alternate, window.location?.origin);
       // A phone command cannot grant sound permission inside a TV iframe.
       const classes = window.document?.documentElement.classList;
       const tapToPlay = window.matchMedia('(max-width: 600px), (pointer: coarse)').matches ||
@@ -619,6 +621,8 @@ export default {
       return true;
     },
     handleFallbackPlayerMessage(event) {
+      if (this.fallbackIframeUrl && !this.alternateServer &&
+          failedEmbed(event, this.$refs.fallbackPlayer, window.location?.origin)) return this.nextServer();
       if (!this.fallbackIframeUrl || event.origin !== new URL(this.fallbackIframeUrl).origin ||
           event.source !== this.$refs.fallbackPlayer?.contentWindow) return;
       let message = event.data;
@@ -912,23 +916,23 @@ export default {
     handleIframeLoaded() {
       this.clearBufferingCheck();
     },
-    autoSwitchProvider() {
-      const currentIdx = this.availableProviders.findIndex(p => p.id === this.activeProviderId);
-      if (currentIdx !== -1 && this.availableProviders.length > 1) {
-        const nextIdx = (currentIdx + 1) % this.availableProviders.length;
-        const nextProvider = this.availableProviders[nextIdx];
-        
-        // Show unobtrusive toast notification
-        this.switchToastMessage = `Switched to ${nextProvider.name}`;
-        this.showSwitchToast = true;
-        if (this.switchToastTimer) clearTimeout(this.switchToastTimer);
-        this.switchToastTimer = setTimeout(() => {
-          this.showSwitchToast = false;
-        }, 4000);
-
-        this.activeProviderId = nextProvider.id;
-        this.startBufferingCheck();
-      }
+    nextServer() {
+      if (this.activeProviderId !== 'native') return;
+      const alternate = !!this.fallbackIframeUrl;
+      if (alternate && this.alternateServer) return this.preparePlayback();
+      this.saveCurrentProgress();
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+      this.clearBufferingCheck();
+      this.disposePlayback();
+      this.sourceLoading = false;
+      this.streamError = '';
+      this.qualityLevels = [];
+      this.openFallbackPlayer(alternate);
+      this.switchToastMessage = 'Trying server ' + (alternate ? '3' : '2');
+      this.showSwitchToast = true;
+      clearTimeout(this.switchToastTimer);
+      this.switchToastTimer = setTimeout(() => { this.showSwitchToast = false; }, 3000);
     },
 
     // Native Video Controls (seeking)
@@ -940,6 +944,7 @@ export default {
     },
     handleKeyDown(e) {
       const action = mediaAction(e);
+      if (action === 'nextServer') return this.nextServer();
       if (action) {
         this.resetControlsTimer();
         const player = this.$refs.player;

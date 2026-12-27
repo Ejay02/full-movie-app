@@ -1,6 +1,6 @@
 import { getDatabase, ref, onChildAdded, onValue, onDisconnect, push, remove, set, serverTimestamp } from 'firebase/database';
 
-export const actions = ['play','pause','toggle','forward','rewind','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','home','back','search','queue','games','watch','disconnect'];
+export const actions = ['nextServer','play','pause','toggle','forward','rewind','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','home','back','search','queue','games','watch','disconnect'];
 const encode = value => new TextEncoder().encode(value);
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,'0')).join('');
 export const newSecret = () => hex(crypto.getRandomValues(new Uint8Array(24)));

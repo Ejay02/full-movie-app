@@ -23,7 +23,7 @@
         <track v-for="track in nativeSource.subtitleTracks || []" :key="track.src" kind="subtitles"
           :src="track.src" :srclang="track.srclang" :label="track.label" :default="!!track.default" />
       </video>
-      <iframe v-else-if="embedSrc" :key="embedRevision" :src="embedSrc"
+      <iframe ref="embed" v-else-if="embedSrc" :key="embedRevision" :src="embedSrc"
         :title="`${media.title || 'Movie'} provider player`" allow="autoplay; encrypted-media; fullscreen"
         allowfullscreen referrerpolicy="origin"></iframe>
       <div v-else-if="embeddedPlayback" class="source-loading">
@@ -36,6 +36,7 @@
       <v-btn v-if="nativeSource || embeddedPlayback" small outlined color="cyan" class="text-none" :disabled="!shared || !connected" @click="syncNow">
         Sync to shared position
       </v-btn>
+      <v-btn v-if="!directSource" small text color="cyan" @click="nextServer">Next server</v-btn>
       <template v-if="embeddedPlayback">
         <v-btn small text aria-label="Skip back 10 seconds together" :disabled="!connected || !playbackLoaded" @click="seekTogether(-10)">−10s</v-btn>
         <v-btn small text aria-label="Skip forward 10 seconds together" :disabled="!connected || !playbackLoaded" @click="seekTogether(10)">+10s</v-btn>
@@ -58,11 +59,11 @@ import { enableSound, mediaAction } from '@/services/mediaKeys';
 import firebaseSync from "@/services/firebaseSync";
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { mediaKey, playbackPosition } from "@/services/playbackSync";
-import { providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
+import { failedEmbed, playbackUrl, providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
 
 export default {
   props: { media: Object, roomId: String, currentUser: String },
-  data: () => ({ connected: false, offset: 0, shared: null, error: "", needsGesture: false, providerDenied: false,
+  data: () => ({ connected: false, offset: 0, shared: null, error: "", needsGesture: false, providerDenied: false, alternateServer: false,
     embedSrc: '', embedRevision: 0, appliedEmbedCommand: null, controlSequence: 0,
     buffering: false, recoveryAttempts: 0, recoveryTimer: null, quality: -1, qualityLevels: [],
     resolvedSource: null, loadingSource: false, sourceReady: false, playbackLoaded: false, sourceRequest: null, sourceGeneration: 0, hls: null, closing: false,
@@ -92,6 +93,7 @@ export default {
     },
   },
   mounted() {
+    window.addEventListener('message', this.checkEmbed);
     window.addEventListener('keydown', this.mediaControl);
     window.addEventListener('remote-media', this.mediaControl);
     this.loadSource();
@@ -106,6 +108,7 @@ export default {
     this.timer = setInterval(() => { this.tick = Date.now(); }, 1000);
   },
   beforeDestroy() {
+    window.removeEventListener('message', this.checkEmbed);
     window.removeEventListener('keydown', this.mediaControl);
     window.removeEventListener('remote-media', this.mediaControl);
     this.closing = true;
@@ -145,6 +148,7 @@ export default {
       const generation = ++this.sourceGeneration;
       if (this.sourceRequest) this.sourceRequest.abort();
       this.error = '';
+      this.alternateServer = false;
       this.providerDenied = false;
       this.embedSrc = '';
       this.appliedEmbedCommand = null;
@@ -215,8 +219,29 @@ export default {
       player.loadSource(source.sourceUrl);
       player.attachMedia(video);
     },
+    checkEmbed(event) {
+      if (this.embedSrc && !this.alternateServer && failedEmbed(event, this.$refs.embed, window.location.origin)) this.nextServer();
+    },
+    nextServer() {
+      if (this.directSource || !this.roomProviderUrl) return;
+      if (this.alternateServer) return this.loadSource();
+      this.alternateServer = this.embeddedPlayback;
+      this.sourceGeneration++;
+      this.sourceRequest?.abort();
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+      this.hls?.destroy();
+      this.hls = null;
+      this.loadingSource = false;
+      this.resolvedSource = null;
+      this.qualityLevels = [];
+      this.providerDenied = true;
+      this.error = '';
+      this.syncEmbeddedPlayback(true);
+    },
     mediaControl(event) {
       const action = mediaAction(event);
+      if (action === 'nextServer') return this.nextServer();
       if (!action || !this.connected || !this.playbackLoaded) return;
       if (action === 'rewind' || action === 'forward') return this.seekTogether(action === 'rewind' ? -10 : 10);
       if (action === 'toggle' || (action === 'play') !== !!this.shared?.playing) return this.togglePlayback();
@@ -275,7 +300,7 @@ export default {
       // room position on commands, but never reload on periodic progress updates.
       const command = this.shared.controlId || this.shared.watchRequestId || '';
       if (!force && this.embedSrc && this.appliedEmbedCommand === command) return;
-      const url = new URL(this.roomProviderUrl);
+      const url = playbackUrl(this.roomProviderUrl, this.alternateServer, window.location?.origin);
       url.searchParams.set('autoplay', 'true');
       url.searchParams.set('startAt', Math.floor(this.currentSharedPosition()));
       this.appliedEmbedCommand = command;

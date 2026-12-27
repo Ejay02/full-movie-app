@@ -10,6 +10,7 @@
       <div class="pad">
         <button v-for="[action,label] in buttons" :key="action" @click="send(action)">{{ label }}</button>
       </div>
+      <button @click="send('nextServer')">Next server</button>
       <details>
         <summary>Our queue · play on TV</summary>
         <button v-for="item in $store.getters.ourViewItems" :key="item.id" @click="send('watch',item.mediaType+'-'+item.mediaId)">{{ item.title }}</button>

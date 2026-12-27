@@ -376,6 +376,34 @@ async function main() {
     assert.equal(shelf.methods.actionLabel(card), 'Details');
     assert.equal(shelf.methods.resumeRoute(card).path, '/movie/1368337');
   });
+  await test('Matlock S1E13 switches on trusted failure only, keeping position and stopping at backup', () => {
+    const origin = 'https://app.test';
+    const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': {} }, {
+      window: { location:{origin}, matchMedia: () => ({matches:true}) }, setTimeout: () => 1
+    }).default;
+    const frame = {};
+    const vm = { ...view.data(), mediaType:'tv', mediaId:'226174', selectedSeason:1, selectedEpisode:13,
+      continueWatchingEntry:{season:1,episode:13,currentTime:103,duration:2600},
+      $refs:{fallbackPlayer:{contentWindow:frame}} };
+    for (const [name, method] of Object.entries(view.methods)) vm[name] = method.bind(vm);
+    vm.openFallbackPlayer();
+    const first = new URL(vm.fallbackIframeUrl);
+    assert.equal(first.searchParams.get('fallback_url'), origin + '/stream-failed.html');
+    const failure = {origin,source:frame,data:'stream-unavailable'};
+    vm.handleFallbackPlayerMessage({...failure,source:{}});
+    vm.handleFallbackPlayerMessage({...failure,origin:'https://other.test'});
+    assert.equal(vm.fallbackIframeUrl, first.href);
+    vm.handleFallbackPlayerMessage(failure);
+    const next = new URL(vm.fallbackIframeUrl);
+    assert.equal(next.origin + next.pathname, 'https://vixsrc.to/tv/226174/1/13');
+    assert.equal(next.searchParams.get('startAt'), '103');
+    vm.handleFallbackPlayerMessage(failure);
+    assert.equal(next.href, vm.fallbackIframeUrl);
+    let reloads = 0;
+    vm.preparePlayback = () => reloads++;
+    vm.handleKeyDown({type:'remote-media',detail:'nextServer'});
+    assert.equal(reloads, 1);
+  });
   await test('Solo playback falls back in app after provider denial and preserves resume', async () => {
     let touchLayout = true, remote = false;
     const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': { getPersonalMediaSource: () => null } }, {
@@ -641,6 +669,11 @@ async function main() {
     assert.equal(started.pathname, '/movie/361743');
     assert.equal(started.searchParams.get('player'), 'jw');
     assert.equal(started.searchParams.get('startAt'), '20');
+    const alternate = roomPlayer();
+    alternate.shared = second.shared;
+    alternate.mediaControl({type:'remote-media', detail:'nextServer'});
+    assert.equal(new URL(alternate.embedSrc).origin, 'https://vixsrc.to');
+    assert.equal(new URL(alternate.embedSrc).searchParams.get('startAt'), '20');
     const revision = second.embedRevision;
     await first.send(22, true, false);
     await receive();

@@ -14,3 +14,19 @@ export function providerRoomUrl(type, id, season, episode) {
   url.searchParams.set('player', 'jw');
   return url.href;
 }
+
+export function playbackUrl(primary, alternate, origin) {
+  const url = new URL(primary);
+  if (alternate) {
+    const backup = new URL(url.pathname, 'https://vixsrc.to');
+    backup.searchParams.set('lang', 'en');
+    return backup;
+  }
+  if (origin) url.searchParams.set('fallback_url', new URL('/stream-failed.html', origin).href);
+  return url;
+}
+
+export function failedEmbed(event, frame, origin) {
+  return !!frame && event.source === frame.contentWindow && event.origin === origin &&
+    event.data === 'stream-unavailable';
+}
