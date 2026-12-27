@@ -63,7 +63,8 @@ export default {
       if (action === 'queue' || action === 'games') return this.go('/our-view?tab='+action);
       if (action.startsWith('Arrow') || action === 'Enter') {
         document.documentElement.classList.add('using-remote');
-        return this.$nextTick(() => navigate(action));
+        this.$nextTick(() => navigate(action));
+        return;
       }
       window.dispatchEvent(new CustomEvent('remote-media',{detail:action}));
     },
