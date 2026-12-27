@@ -260,8 +260,9 @@ export default {
     currentSharedPosition() {
       return playbackPosition(this.shared, Date.now() + this.offset);
     },
-    seekTogether(seconds) {
-      return this.send(Math.max(0, this.currentSharedPosition() + seconds), !!this.shared?.playing);
+    async seekTogether(seconds) {
+      await this.send(Math.max(0, this.currentSharedPosition() + seconds), !!this.shared?.playing);
+      if (!this.embeddedPlayback) await this.restorePlayback();
     },
     syncEmbeddedPlayback(force = false) {
       if (!this.shared?.playing) {

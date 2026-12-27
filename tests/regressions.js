@@ -45,6 +45,29 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('Paired phone applies signed commands once and stops on disconnect', async () => {
+    let listener, message;
+    const db = {getDatabase:()=>({}), ref:(_,p)=>p, onChildAdded:(_,fn)=>{listener=fn;return ()=>{};},
+      onValue:()=>()=>{}, remove:async()=>{}, push:async(_,data)=>{message=data;}};
+    const remote = load('src/services/phoneRemote.js',{'firebase/database':db},{crypto:require('node:crypto').webcrypto,TextEncoder,Uint8Array});
+    const secret = remote.newSecret();
+    const received = [];
+    const fail = () => assert.fail('Pairing failed');
+    const tv = await remote.pair(secret,(a,v)=>received.push([a,v]),()=>{},fail);
+    const phone = await remote.pair(secret,null,()=>{},fail);
+    await phone.send('search','Movie');
+    const packet = message;
+    await listener({val:()=>({...packet,mac:'0'.repeat(64)})});
+    assert.equal(received.length,0);
+    await listener({val:()=>packet});
+    await listener({val:()=>packet});
+    assert.deepEqual(received,[['search','Movie']]);
+    tv.close();
+    await phone.send('play');
+    await listener({val:()=>message});
+    assert.equal(received.length,1);
+    phone.close();
+  });
   await test('History keeps newer rewinds and removals over stale remote snapshots', () => {
     const {mergeHistory} = load('src/services/historySync.js');
     const item = {id:'tv-5',mediaType:'tv',mediaId:5,title:'Series',watchedAt:10,currentTime:90};

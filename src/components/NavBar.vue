@@ -203,6 +203,10 @@
               Switch to {{ currentUser === 'Timi' ? 'Ejay' : 'Timi' }}
             </v-list-item-title>
           </v-list-item>
+          <v-list-item @click="pairPhone">
+            <v-list-item-icon class="mr-3"><v-icon color="cyan">mdi-qrcode</v-icon></v-list-item-icon>
+            <v-list-item-title>Pair phone remote</v-list-item-title>
+          </v-list-item>
           <v-list-item @click="openIconSelector">
             <v-list-item-icon class="mr-3">
               <v-icon small color="#00E5FF">mdi-palette-swatch-outline</v-icon>
@@ -300,6 +304,7 @@ export default {
         query: { q },
       }).catch(() => {});
     },
+    pairPhone() { window.dispatchEvent(new CustomEvent('pair-phone')); },
     switchUser(user) {
       this.currentUser = user;
       localStorage.setItem("our_view_user", user);

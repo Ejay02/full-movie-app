@@ -15,6 +15,7 @@
 
     <!-- Profile Icon Selector Dialog -->
     <user-icon-selector-dialog />
+    <TVPairing v-if="$route.path !== '/remote'" />
   </v-app>
 </template>
 
@@ -38,6 +39,7 @@ export default {
     IdentityOnboardingDialog,
     UserIconSelectorDialog,
     CinemaAtmosphere,
+    TVPairing: () => import('./components/TVPairing.vue'),
   },
 
   data: () => ({ stopAvatarSync: null, stopPresence: null, stopPresenceSync: null, stopConnection: null }),

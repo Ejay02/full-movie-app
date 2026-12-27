@@ -5,6 +5,7 @@ import HomeView from "../views/HomeView.vue";
 Vue.use(VueRouter);
 
 const routes = [
+  { path: '/remote', component: () => import('../views/RemoteView.vue'), meta:{hideNav:true,hideFooter:true} },
   {
     path: "/",
     name: "home",
