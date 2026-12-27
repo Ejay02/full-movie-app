@@ -513,7 +513,12 @@ export default {
     recoverStream() {
       if (this._isDestroyed || this.recoveryTimer) return;
       this.saveCurrentProgress();
-      if (this.recoveryAttempts >= 2) { this.streamError = 'The stream stopped. Retry to continue from your saved position.'; return; }
+      if (this.recoveryAttempts >= 2) {
+        this.streamError = '';
+        if (this.activeProviderId === 'native' && this.openFallbackPlayer()) return;
+        this.streamError = 'The stream stopped. Retry to continue from your saved position.';
+        return;
+      }
       this.recoveryAttempts++;
       this.streamError = 'Reconnecting to the stream…';
       this.recoveryTimer = setTimeout(() => { this.recoveryTimer = null; this.preparePlayback(true); }, 1500 * this.recoveryAttempts);
@@ -533,6 +538,13 @@ export default {
         const controller = new AbortController();
         this.sourceRequest = controller;
         this.sourceLoading = true;
+        const deadline = setTimeout(() => {
+          if (!controller.signal.aborted && this.sourceRequest === controller) {
+            controller.abort();
+            this.sourceLoading = false;
+            this.recoverStream();
+          }
+        }, 15000);
         try {
           const query = new URLSearchParams({ type: this.mediaType, id: this.mediaId,
             season: this.selectedSeason, episode: this.selectedEpisode });
@@ -545,9 +557,10 @@ export default {
           }
           this.resolvedSource = source;
         } catch (error) {
-          if (!controller.signal.aborted) this.streamError = error.message;
+          if (!controller.signal.aborted) this.recoverStream();
           return;
         } finally {
+          clearTimeout(deadline);
           if (!controller.signal.aborted) this.sourceLoading = false;
         }
       }
@@ -869,6 +882,10 @@ export default {
     },
     handleVideoWaiting() {
       this.clearBufferingCheck();
+      const video = this.$refs.player;
+      this.bufferingTimeout = setTimeout(() => {
+        if (video && video === this.$refs.player && !video.paused && video.readyState < 3) this.recoverStream();
+      }, 20000);
     },
     handleIframeLoaded() {
       this.clearBufferingCheck();

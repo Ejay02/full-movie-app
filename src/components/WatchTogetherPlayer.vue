@@ -121,7 +121,18 @@ export default {
     setQuality() { if (this.hls) { this.hls.autoLevelCapping = -1; this.hls.currentLevel = this.quality; } },
     recoverStream() {
       if (this.closing || this.recoveryTimer) return;
-      if (this.recoveryAttempts >= 2) { this.error = 'The stream stopped. Retry to continue at the shared position.'; return; }
+      if (this.recoveryAttempts >= 2) {
+        if (!this.directSource && this.roomProviderUrl) {
+          this.resolvedSource = null;
+          this.providerDenied = true;
+          this.error = '';
+          this.buffering = false;
+          this.syncEmbeddedPlayback();
+          return;
+        }
+        this.error = 'The stream stopped. Retry to continue at the shared position.';
+        return;
+      }
       this.recoveryAttempts++;
       this.buffering = true;
       this.recoveryTimer = setTimeout(() => { this.recoveryTimer = null; this.loadSource(true); }, 1500 * this.recoveryAttempts);
@@ -143,6 +154,13 @@ export default {
         const controller = new AbortController();
         this.sourceRequest = controller;
         this.loadingSource = true;
+        const deadline = setTimeout(() => {
+          if (!controller.signal.aborted && generation === this.sourceGeneration) {
+            controller.abort();
+            this.loadingSource = false;
+            this.recoverStream();
+          }
+        }, 15000);
         try {
           const query = new URLSearchParams({ type: this.media.mediaType, id: this.media.mediaId,
             season: this.media.season || 1, episode: this.media.episode || 1 });
@@ -163,7 +181,7 @@ export default {
             this.error = error.message;
             if (!this.providerDenied) this.recoverStream();
           }
-        } finally { if (!controller.signal.aborted) this.loadingSource = false; }
+        } finally { clearTimeout(deadline); if (!controller.signal.aborted) this.loadingSource = false; }
         if (controller.signal.aborted || this.sourceRequest !== controller || !this.resolvedSource) return;
       }
       await this.$nextTick();

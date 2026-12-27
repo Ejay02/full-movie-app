@@ -17,7 +17,7 @@ function load(file, mocks = {}, globals = {}) {
   const transformed = babel.transformSync(code, { babelrc: false, configFile: false,
     plugins: ['@babel/plugin-transform-modules-commonjs'] }).code;
   const module = { exports: {} };
-  vm.runInNewContext(transformed, { module, exports: module.exports, console, Date, Math, URL,
+  vm.runInNewContext(transformed, { module, exports: module.exports, console, Date, Math, URL, setTimeout, clearTimeout,
     localStorage, process: { env: {} }, window: { addEventListener() {}, removeEventListener() {} },
     ...globals,
     require: (name) => {
