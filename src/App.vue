@@ -26,6 +26,7 @@ import UserIconSelectorDialog from "./components/UserIconSelectorDialog.vue";
 import CinemaAtmosphere from "./components/CinemaAtmosphere.vue";
 import "./styles/cinematic-motion.css";
 import { onDirection } from './services/tvNavigation';
+import { syncHistory } from './services/historySync';
 import firebaseSync from '@/services/firebaseSync';
 import { AVATAR_STORAGE_KEY, readAvatars } from '@/services/profileAvatars';
 
@@ -58,6 +59,7 @@ export default {
   },
   beforeDestroy() {
     window.removeEventListener('keydown', onDirection, true);
+    this.stopHistory?.();
     if (this.stopAvatarSync) this.stopAvatarSync();
     window.removeEventListener('storage', this.receiveAvatarStorage);
     this.endPresence();
@@ -73,6 +75,11 @@ export default {
     startPresence(event) {
       this.endPresence();
       const user = typeof event?.detail === 'string' ? event.detail : localStorage.getItem('our_view_user');
+      if (['Timi','Ejay'].includes(user) && user !== this.historyUser) {
+        this.stopHistory?.();
+        this.historyUser = user;
+        this.stopHistory = syncHistory(this.$store, firebaseSync, user);
+      }
       this.stopPresence = firebaseSync.trackPresence(user, this.currentActivity());
     },
     currentActivity(event) {

@@ -70,7 +70,9 @@ function persistContinueWatching(items) {
     return;
   }
 
-  window.localStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(items));
+  try {
+    if (!validProfile(localStorage.getItem('our_view_user'))) window.localStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(items));
+  } catch (_) { /* Storage unavailable */ }
 }
 
 function loadMyView() {
@@ -292,6 +294,9 @@ const store = new Vuex.Store({
     SET_PROFILE_AVATAR(state, { user, avatar }) {
       state.profileAvatars = mergeAvatar(state.profileAvatars, user, avatar);
       try { localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(state.profileAvatars)); } catch (_) { /* Session choice still works when storage is unavailable. */ }
+    },
+    RESTORE_HISTORY(state, items) {
+      state.continueWatching = items.filter(isWatchableItem).map(normalizeWatchItem);
     },
     RECORD_CONTINUE_WATCHING(state, payload) {
       if (!isWatchableItem(payload)) return;

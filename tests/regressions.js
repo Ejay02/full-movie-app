@@ -45,6 +45,13 @@ function whotState(number) {
   return state;
 }
 async function main() {
+  await test('History keeps newer rewinds and removals over stale remote snapshots', () => {
+    const {mergeHistory} = load('src/services/historySync.js');
+    const item = {id:'tv-5',mediaType:'tv',mediaId:5,title:'Series',watchedAt:10,currentTime:90};
+    const merged = mergeHistory({}, [item, {...item, watchedAt:20,currentTime:40}]);
+    assert.equal(merged[item.id].currentTime,40);
+    assert.ok(mergeHistory(merged,[{id:item.id,watchedAt:30,removed:true},item])[item.id].removed);
+  });
   await test('Media keys distinguish play, seek and typing', () => {
     const { mediaAction } = load('src/services/mediaKeys.js');
     const action = (key, keyCode) => mediaAction({ key, keyCode, preventDefault() {} });

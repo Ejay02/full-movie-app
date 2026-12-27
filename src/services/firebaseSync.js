@@ -40,6 +40,16 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
 }
 
 export const firebaseSync = {
+  subscribeHistory(user, callback) {
+    if (!this.isConfigured()) return () => {};
+    return onValue(ref(db, 'movie_app/history/' + user), snap => callback(snap.val() || {}), () => console.warn('History sync unavailable'));
+  },
+  async saveHistory(user, item) {
+    if (!this.isConfigured() || !/^(movie|tv)-[1-9]\d{0,9}$/.test(item.id)) return;
+    const clean = JSON.parse(JSON.stringify(item));
+    return runTransaction(ref(db, 'movie_app/history/' + user + '/' + item.id),
+      old => old && old.watchedAt >= clean.watchedAt ? undefined : clean, {applyLocally:false});
+  },
   subscribeToPresence(callback) {
     if (!this.isConfigured()) { callback({}); return () => {}; }
     return onValue(ref(db, 'movie_app/presence'), snapshot => callback(snapshot.val() || {}), () => callback({}));
