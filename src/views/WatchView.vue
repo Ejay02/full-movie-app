@@ -1064,7 +1064,7 @@ export default {
   transition: opacity 0.4s ease;
 }
 
-.theater-control-bar.controls-hidden {
+.theater-control-bar.controls-hidden:not(:focus-within) {
   opacity: 0;
   pointer-events: none;
 }
@@ -1241,7 +1241,7 @@ export default {
     flex-shrink: 0;
   }
 
-  .theater-control-bar.controls-hidden {
+  .theater-control-bar.controls-hidden:not(:focus-within) {
     opacity: 1;
     pointer-events: auto;
   }

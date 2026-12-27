@@ -50,8 +50,13 @@ export function onDirection(event) {
     window.dispatchEvent(new CustomEvent('remote-media', { detail: key === 'ArrowLeft' ? 'rewind' : key === 'ArrowRight' ? 'forward' : 'toggle' }));
     return;
   }
-  if (event.target?.matches?.('textarea,select,[contenteditable=true],video') ||
-      (event.target?.tagName === 'INPUT' && !['ArrowUp','ArrowDown'].includes(key))) return;
+  if (event.target?.matches?.('textarea,select,[contenteditable=true],video')) return;
+  if (event.target?.tagName === 'INPUT') {
+    if (key === 'Enter' || !key.startsWith('Arrow')) return;
+    const input = event.target;
+    if (key === 'ArrowRight' && input.selectionEnd !== input.value.length) return;
+    if (key === 'ArrowLeft' && input.selectionStart !== 0) return;
+  }
   if (['Back','GoBack','BrowserBack'].includes(key)) {
     if (!document.querySelector('.v-dialog__content--active,.menuable__content__active')) return;
     event.preventDefault();

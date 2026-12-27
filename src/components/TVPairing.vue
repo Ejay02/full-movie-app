@@ -52,12 +52,18 @@ export default {
       if (action === 'search') return this.go({path:'/search',query:{q:value}});
       if (action === 'watch' && /^(tv|movie)-[1-9]\d{0,9}$/.test(value)) {
         const [type,id] = value.split('-');
-        return this.go('/watch/'+type+'/'+id+'?autoplay=1');
+        const saved = this.$store.state.continueWatching.find(item => item.id === value);
+        const query = { autoplay:'1' };
+        if (type === 'tv' && saved?.season) {
+          query.season = String(saved.season);
+          query.episode = String(saved.episode || 1);
+        }
+        return this.go({path:'/watch/'+type+'/'+id,query});
       }
       if (action === 'queue' || action === 'games') return this.go('/our-view?tab='+action);
       if (action.startsWith('Arrow') || action === 'Enter') {
         document.documentElement.classList.add('using-remote');
-        return navigate(action);
+        return this.$nextTick(() => navigate(action));
       }
       window.dispatchEvent(new CustomEvent('remote-media',{detail:action}));
     },

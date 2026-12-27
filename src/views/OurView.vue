@@ -1271,7 +1271,8 @@ export default {
     },
     focusBoard() {
       const board = this.$el.querySelector('.game-night-tab');
-      const cell = board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .whot-card-playable, .key-btn, .hand-turn-copy + button');
+      const cell = board?.querySelector('.whot-card-playable') ||
+        board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .key-btn, .hand-turn-copy + button:enabled');
       (cell || board?.querySelector('.game-mode-selector + div button:enabled'))?.focus();
     },
     initSync() {
