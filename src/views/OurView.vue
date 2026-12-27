@@ -750,6 +750,7 @@
 
     <!-- Tab 4: Game Night 🎮 (Couples Arcade) -->
     <div v-if="activeTab === 3" class="game-night-tab py-4">
+      <v-btn small outlined color="cyan" class="board-jump mb-2" @click="focusBoard">Jump to board</v-btn>
       <!-- Live Couples Scoreboard Header -->
       <div class="couples-scoreboard-card pa-4 mb-6 rounded-xl max-w-700 mx-auto text-center">
         <div class="d-flex align-center justify-space-between flex-wrap gap-2">
@@ -1244,6 +1245,11 @@ export default {
     this.clearBufferingWatchdog();
   },
   methods: {
+    focusBoard() {
+      const board = this.$el.querySelector('.game-night-tab');
+      const cell = board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .whot-card-playable, .keyboard-key, .hand-turn-copy + button');
+      (cell || board?.querySelector('.game-mode-selector + div button:enabled'))?.focus();
+    },
     initSync() {
       // 1. Firebase Realtime Cloud Synchronization
       if (firebaseSync.isConfigured()) {
@@ -2089,6 +2095,8 @@ export default {
 </script>
 
 <style scoped>
+.board-jump { display:none; }
+.using-remote .board-jump, .tv-mode .board-jump { display:inline-flex; }
 .watch-together-tab { scroll-margin-top: 80px; }
 .our-view-page { min-width: 0; max-width: 100%; }
 .our-view-tabs { max-width: 100%; }

@@ -116,6 +116,7 @@
 
       <!-- Turn Action Controls & Pending Score Preview -->
       <div class="action-bar d-flex align-center justify-space-between flex-wrap gap-2 mb-3 px-2">
+        <div v-if="wordError" role="alert" class="amber--text body-2" style="flex-basis:100%">{{ wordError }}</div>
         <div class="game-controls d-flex align-center flex-wrap gap-2">
           <span class="caption grey--text">Bag: <strong>{{ (gameState.bag || []).length }}</strong> tiles</span>
           <span v-if="pendingPlacements.length" class="caption amber--text font-weight-black ml-2 word-preview-badge pa-1 px-2 rounded">
@@ -252,6 +253,7 @@ export default {
     return {
       activePlayer: this.currentUser || "Timi",
       gameState: null,
+      wordError: '',
       selectedRackTile: null,
       tileDrag: null,
       dragHoverCell: null,
@@ -290,6 +292,7 @@ export default {
     },
   },
   watch: {
+    pendingPlacements() { this.wordError = ''; },
     gameState() { this.cancelTileDrag(); },
     currentUser(newVal) {
       if (newVal) this.activePlayer = newVal;
@@ -471,7 +474,7 @@ export default {
         this.selectedRackTile = null;
         this.syncState(nextState);
       } catch (err) {
-        alert(err.message || "Invalid word placement!");
+        this.wordError = err.message || "Invalid word placement!";
       }
     },
     passTurn() {
