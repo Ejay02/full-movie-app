@@ -50,6 +50,14 @@ export const firebaseSync = {
     return runTransaction(ref(db, 'movie_app/history/' + user + '/' + item.id),
       old => old && old.watchedAt >= clean.watchedAt ? undefined : clean, {applyLocally:false});
   },
+  subscribeInvites(user, callback) {
+    if (!this.isConfigured()) return () => {};
+    return onValue(ref(db, 'movie_app/invites/' + user), snap => callback(snap.val()), () => console.warn('Invitations unavailable'));
+  },
+  async invite(user, invitation) {
+    if (!this.isConfigured()) throw new Error('Offline');
+    await set(ref(db,'movie_app/invites/' + user), invitation);
+  },
   subscribeToPresence(callback) {
     if (!this.isConfigured()) { callback({}); return () => {}; }
     return onValue(ref(db, 'movie_app/presence'), snapshot => callback(snapshot.val() || {}), () => callback({}));

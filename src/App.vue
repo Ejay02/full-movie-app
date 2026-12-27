@@ -15,6 +15,7 @@
 
     <!-- Profile Icon Selector Dialog -->
     <user-icon-selector-dialog />
+    <PartnerNotice v-if="$route.path !== '/remote'" />
     <TVPairing v-if="$route.path !== '/remote'" />
   </v-app>
 </template>
@@ -39,6 +40,7 @@ export default {
     IdentityOnboardingDialog,
     UserIconSelectorDialog,
     CinemaAtmosphere,
+    PartnerNotice: () => import('./components/PartnerNotice.vue'),
     TVPairing: () => import('./components/TVPairing.vue'),
   },
 
@@ -88,7 +90,7 @@ export default {
       const room = this.$route.path === '/our-view' ? this.$route.query.room || 'date-night' : '';
       const tab = event?.detail?.tab || this.$route.query.tab || 'watch';
       const game = event?.detail?.game || localStorage.getItem(`last-game:${room}`) || 'whot';
-      const games = { whot: 'WHOT!', crossword: 'Crossword Go', wordDuel: 'Word Duel', scrabble: 'Words with Friends' };
+      const games = { whot: 'WHOT!', crossword: 'Crossword Go', wordDuel: 'Word Duel', scrabble: 'Words with Friends', chess: 'Chess' };
       const label = room ? (tab === 'games' ? `Playing ${games[game] || 'games'}` : ({ watch: 'In the cinema', queue: 'Choosing a movie', dice: 'Picking a movie' }[tab] || 'In the room')) : 'Browsing';
       return { room, tab, game, label };
     },

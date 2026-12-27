@@ -3,6 +3,7 @@
     <!-- Hero Banner with Romantic Glass Aesthetic -->
     <div class="room-summary">
       <strong>{{ roomId }}</strong>
+      <v-btn small outlined color="pink lighten-2" :disabled="!$store.state.presenceConnected || inviting" @click="invitePartner">Invite {{ currentUser === 'Timi' ? 'Ejay' : 'Timi' }}</v-btn>
       <span v-for="person in ['Timi','Ejay']" :key="person">
         <v-icon x-small :color="$store.getters.isUserOnline(person) ? '#00e676' : '#808895'">mdi-circle</v-icon>
         {{ person }}{{ person === currentUser ? ' (you)' : '' }}
@@ -1007,6 +1008,7 @@ export default {
   },
   data() {
     return {
+      inviting: false,
       roomExpanded: false,
       activeTab: 0,
       roomId: this.$route.query.room || "date-night",
@@ -1191,6 +1193,9 @@ export default {
         this.roomId = newRoom;
       }
     },
+    "$route.query.game"(game) {
+      if (['whot','chess','wordDuel','scrabble','crossword'].includes(game)) this.activeGameMode = game;
+    },
     "$route.query.tab"(newTab) {
       if (newTab === "games" || newTab === "3") {
         this.activeTab = 3;
@@ -1254,6 +1259,16 @@ export default {
     this.clearBufferingWatchdog();
   },
   methods: {
+    async invitePartner() {
+      const partner = this.currentUser === 'Timi' ? 'Ejay' : 'Timi';
+      this.inviting = true;
+      try {
+        await firebaseSync.invite(partner, {sender:this.currentUser, room:this.roomId, at:Date.now(),
+          tab:['watch','queue','dice','games'][this.activeTab], game:this.activeGameMode});
+        this.showToast('Invitation sent to ' + partner);
+      } catch (_) { this.showToast('Could not send invitation. Please retry.'); }
+      finally { this.inviting = false; }
+    },
     focusBoard() {
       const board = this.$el.querySelector('.game-night-tab');
       const cell = board?.querySelector('[data-square], [data-scrabble-cell], .picture-square:enabled, .whot-card-playable, .key-btn, .hand-turn-copy + button');
