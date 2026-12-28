@@ -219,13 +219,14 @@ async function main() {
       'firebase/database': {
         getDatabase: () => ({}), ref: (_, key) => key, push: key => `${key}/${++sequence}`,
         onValue: (_, callback) => { listeners.push(callback); return () => {}; },
+        serverTimestamp: () => Date.now(),
         onDisconnect: key => ({ remove: async () => { cleanup.push(key); } }),
         set: async (key, value) => { assert.ok(cleanup.includes(key)); writes.push([key, value]); },
         remove: async key => { removed.push(key); },
       },
-    }).firebaseSync;
-    const stopFirst = service.trackPresence('Timi');
-    const stopSecond = service.trackPresence('Timi');
+    }, {setInterval: () => 1, clearInterval() {}}).firebaseSync;
+    const stopFirst = service.trackPresence('Ejay');
+    const stopSecond = service.trackPresence('Ejay');
     await listeners[0]({ val: () => true }); await listeners[1]({ val: () => true });
     assert.equal(writes.length, 2); assert.notEqual(writes[0][0], writes[1][0]);
     stopFirst(); assert.ok(removed.includes(writes[0][0])); assert.ok(!removed.includes(writes[1][0]));
@@ -326,6 +327,72 @@ async function main() {
     assert.equal(player.muted, false);
     assert.equal(player.volume, 0.4);
   });
+  await test('Only an actual end advances the episode, including after 95%, pause and rewind', () => {
+    const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': {} }).default;
+    const player = { currentTime:3420, duration:3600, readyState:4 };
+    const writes = [];
+    const vm = { ...view.data(), mediaType:'tv', mediaId:42, media:{name:'Show'}, hasNextEpisode:true,
+      showNativePlayer:true, hasRestoredPosition:true, $refs:{player},
+      $store:{dispatch:(type,data) => writes.push({type,data})} };
+    for (const [name, method] of Object.entries(view.methods)) vm[name] = method.bind(vm);
+    let advances = 0;
+    vm.playNextEpisode = () => advances++;
+    vm.handleTimeUpdate();
+    assert.equal(writes[0].data.progressPercent,95);
+    player.currentTime = 3590;
+    vm.handleTimeUpdate();
+    assert.equal(vm.countdownSeconds,10);
+    player.paused = true;
+    vm.handleTimeUpdate();
+    assert.equal(vm.countdownSeconds,10);
+    player.currentTime = 3450;
+    vm.handleTimeUpdate();
+    assert.equal(vm.showNextEpisodeCountdown,false);
+    assert.equal(advances,0);
+    assert.ok(writes.every(w => w.type === 'recordContinueWatching'));
+    player.ended = true;
+    vm.handlePlaybackEnded(); vm.handlePlaybackEnded(); vm.saveCurrentProgress();
+    assert.equal(advances,1);
+    assert.equal(writes.at(-1).type,'markAsWatched');
+  });
+  await test('Saved position survives a rejected seek and a confirmed server stays episode-specific', () => {
+    const { saveCurrentProgress } = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': {} }).default.methods;
+    const player = { readyState:4, duration:400, currentTime:0 };
+    const writes = [];
+    const vm = { $refs:{player}, hasRestoredPosition:true, resumeTarget:120, recordContinueWatching:w => writes.push(w) };
+    saveCurrentProgress.call(vm);
+    assert.equal(writes.length,0);
+    player.currentTime = 121;
+    saveCurrentProgress.call(vm);
+    assert.equal(writes[0].currentTime,121);
+    const providers = load('src/services/providerPlayback.js');
+    const url = providers.providerRoomUrl('tv',42,1,2);
+    providers.rememberPlayer(url,true);
+    assert.equal(providers.preferAlternate(url),true);
+    assert.equal(providers.preferAlternate(providers.providerRoomUrl('tv',42,1,3)),false);
+  });
+  await test('Presence expires stale connections and removes timers when a profile leaves', async () => {
+    const timers = new Set(), removed = [], writes = [];
+    let connected;
+    const db = {getDatabase:()=>({}), ref:(_,path)=>path, push:path=>path,
+      onDisconnect:()=>({remove:async()=>{}}), set:async(_,value)=>writes.push(value),
+      remove:async path=>removed.push(path), serverTimestamp:()=>Date.now(),
+      onValue:(path,fn)=>{if(path === '.info/connected'){connected=fn;return ()=>{};} fn({val:()=>path === 'movie_app/presence' ? {Ejay:{
+        old:{online:true,updatedAt:Date.now()-120000}, live:{online:true,updatedAt:Date.now()}
+      }} : path === '.info/connected'}); return ()=>{};}};
+    const cloud = load('src/services/firebaseSync.js', {
+      'firebase/database':db,'firebase/app':{getApps:()=>[{}]}
+    },{setInterval:fn=>{timers.add(fn);return fn;},clearInterval:fn=>timers.delete(fn)}).default;
+    let snapshot;
+    const stop = cloud.subscribeToPresence(value=>{snapshot=value;});
+    assert.deepEqual(Object.keys(snapshot.Ejay),['live']);
+    const leave = cloud.trackPresence('Ejay',{label:'Browsing'});
+    await connected({val:()=>true});
+    assert.equal(writes.length,1);
+    leave(); stop();
+    assert.equal(timers.size,0);
+    assert.equal(removed.length,1);
+  });
   await test('Solo resume survives early zero events and waits for usable HLS duration', () => {
     const view = load('src/views/WatchView.vue', { '@/data/personalMediaLibrary': { getPersonalMediaSource: () => null } }).default;
     const player = { readyState: 1, currentTime: 0, duration: Infinity };
@@ -396,12 +463,16 @@ async function main() {
     vm.handleFallbackPlayerMessage({...failure,origin:'https://other.test'});
     assert.equal(vm.fallbackIframeUrl, first.href);
     vm.handleFallbackPlayerMessage(failure);
+    assert.equal(vm.fallbackIframeUrl, '', 'never loop back to an already attempted backup');
+    assert.match(vm.streamError, /No more servers/);
+    vm.triedEmbeds = [];
+    vm.openFallbackPlayer(false);
+    vm.handleFallbackPlayerMessage(failure);
     const next = new URL(vm.fallbackIframeUrl);
     assert.equal(next.origin + next.pathname, 'https://vidsrc.io/embed/tv/226174/1/13');
     assert.equal(next.searchParams.get('startAt'), '103');
     vm.handleFallbackPlayerMessage(failure);
     assert.equal(next.href, vm.fallbackIframeUrl);
-    vm.nextServer();
     let reloads = 0;
     vm.preparePlayback = () => reloads++;
     vm.handleKeyDown({type:'remote-media',detail:'nextServer'});
@@ -653,7 +724,7 @@ async function main() {
     const player = load('src/components/WatchTogetherPlayer.vue', {
       '@/services/firebaseSync': { setPlayback: async state => { writes.push(state); } },
       '@/data/personalMediaLibrary': { getPersonalMediaSource: () => null },
-    }).default;
+    }, {window:{location:{origin:'https://app.test'}}}).default;
     const roomPlayer = () => {
       const component = { ...player.data(), media: { mediaType: 'movie', mediaId: 361743 }, connected: true, providerDenied: true };
       for (const [name, method] of Object.entries(player.methods)) component[name] = method.bind(component);
@@ -677,6 +748,17 @@ async function main() {
     alternate.mediaControl({type:'remote-media', detail:'nextServer'});
     assert.equal(new URL(alternate.embedSrc).origin, 'https://vidsrc.io');
     assert.equal(new URL(alternate.embedSrc).searchParams.get('startAt'), '20');
+    assert.equal(second.statusText, 'Waiting for playback');
+    const frame = {};
+    second.$refs = { embed:{contentWindow:frame} };
+    const report = (currentTime, source=frame) => second.checkEmbed({origin:started.origin,source,
+      data:{type:'PLAYER_EVENT',data:{event:'timeupdate',currentTime,duration:400}}});
+    report(1); report(22,{});
+    assert.equal(second.statusText,'Waiting for playback');
+    report(22);
+    assert.equal(second.statusText,'Playing');
+    second.tick = Date.now() + 16000;
+    assert.equal(second.statusText,'Playback unconfirmed');
     const revision = second.embedRevision;
     await first.send(22, true, false);
     await receive();

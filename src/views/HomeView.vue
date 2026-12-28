@@ -1,12 +1,5 @@
 <template>
   <div class="home-page px-2 px-sm-4">
-    <div class="tv-shortcuts">
-      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
-      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
-      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
-    </div>
-    <date-night-resume />
-    <ContinueWatchingSection />
   <div
     v-if="loading"
     class="d-flex justify-center align-center loading-container"
@@ -19,6 +12,15 @@
     ></v-progress-circular>
   </div>
 
+  <template v-if="!loading && !popularMovies.length && !curatedMovies.length && !popularShows.length">
+    <div class="tv-shortcuts">
+      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
+      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
+      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
+    </div>
+    <date-night-resume />
+    <ContinueWatchingSection />
+  </template>
   <v-container v-if="errorMessage">
     <v-alert outlined type="error" class="mt-6">
       {{ errorMessage }}
@@ -32,7 +34,15 @@
       {title:'Curated for You', type:'movie', items:curatedMovies},
       {title:'Popular Movies', type:'movie', items:popularMovies},
       {title:'Popular Series', type:'tv', items:popularShows}
-    ]" />
+    ]">
+    <div class="tv-shortcuts">
+      <v-btn to="/our-view" color="cyan" class="black--text">Watch together</v-btn>
+      <v-btn to="/our-view?tab=queue" outlined>Our queue</v-btn>
+      <v-btn to="/our-view?tab=games" outlined>Games</v-btn>
+    </div>
+    <date-night-resume />
+    <ContinueWatchingSection />
+    </PosterShelves>
     <upcoming-movies />
   </template>
 

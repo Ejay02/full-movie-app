@@ -29,9 +29,34 @@ export function failedEmbed(event, frame, origin) {
     event.data === 'stream-unavailable';
 }
 
-// Override only confirmed failures. Keep the usual player for the rest of the series.
+// Only remember a player after verified progress for this specific episode.
 export function preferAlternate(playerUrl) {
-  return !!playerUrl && new URL(playerUrl).pathname === '/tv/226174/1/13';
+  if (!playerUrl) return false;
+  const path = new URL(playerUrl).pathname;
+  try {
+    const saved = localStorage.getItem('working-player:' + path);
+    if (saved) return saved === 'alternate';
+  } catch (_) { /* Private browsing */ }
+  return path === '/tv/226174/1/13';
+}
+
+export function rememberPlayer(playerUrl, alternate) {
+  if (!playerUrl) return;
+  try {
+    const key = 'working-player:' + new URL(playerUrl).pathname;
+    const value = alternate ? 'alternate' : 'primary';
+    if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
+  } catch (_) { /* Private browsing */ }
+}
+
+export function nextEmbed(current, preferred, tried) {
+  const candidates = current === null ? [preferred, !preferred] : [!current];
+  return candidates.find(value => !tried.includes(value));
+}
+
+export function confirmedPosition(time, duration, target) {
+  return Number.isFinite(time) && Number.isFinite(duration) && duration > 0 &&
+    time >= Math.max(0, target - 3) && time <= duration + 1;
 }
 
 export function playerEvent(message) {

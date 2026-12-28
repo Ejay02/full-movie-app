@@ -65,6 +65,7 @@ export default {
     document.addEventListener('visibilitychange', this.startPresence);
     window.addEventListener('pagehide', this.endPresence);
     window.addEventListener('pageshow', this.startPresence);
+    window.addEventListener('player-readiness', this.updateReadiness);
     window.addEventListener('room-activity-changed', this.updateActivity);
   },
   beforeDestroy() {
@@ -79,6 +80,7 @@ export default {
     document.removeEventListener('visibilitychange', this.startPresence);
     window.removeEventListener('pagehide', this.endPresence);
     window.removeEventListener('pageshow', this.startPresence);
+    window.removeEventListener('player-readiness', this.updateReadiness);
     window.removeEventListener('room-activity-changed', this.updateActivity);
   },
   methods: {
@@ -86,12 +88,16 @@ export default {
     startPresence(event) {
       if (document.hidden || this.$route.path === '/remote') return this.endPresence();
       const user = typeof event?.detail === 'string' ? event.detail : localStorage.getItem('our_view_user');
+      if (this.stopPresence && this.presenceUser === user) return;
+      this.endPresence();
+      this.presenceUser = user;
       if (['Timi','Ejay'].includes(user) && user !== this.historyUser) {
         this.stopHistory?.();
         this.historyUser = user;
         this.stopHistory = syncHistory(this.$store, firebaseSync, user);
       }
-      this.stopPresence = firebaseSync.trackPresence(user, this.currentActivity());
+      this.roomActivity = this.currentActivity(this.roomActivity?.room && this.$route.path === '/our-view' ? {detail:this.roomActivity} : null);
+      this.stopPresence = firebaseSync.trackPresence(user, this.roomActivity);
     },
     currentActivity(event) {
       const room = this.$route.path === '/our-view' ? this.$route.query.room || 'date-night' : '';
@@ -99,9 +105,18 @@ export default {
       const game = event?.detail?.game || localStorage.getItem(`last-game:${room}`) || 'whot';
       const games = { whot: 'WHOT!', crossword: 'Crossword Go', wordDuel: 'Word Duel', scrabble: 'Words with Friends', chess: 'Chess' };
       const label = room ? (tab === 'games' ? `Playing ${games[game] || 'games'}` : ({ watch: 'In the cinema', queue: 'Choosing a movie', dice: 'Picking a movie' }[tab] || 'In the room')) : 'Browsing';
-      return { room, tab, game, label };
+      const player = tab === 'watch' && room === this.readiness?.room ? this.readiness : null;
+      return { room, tab, game, label, player };
     },
-    updateActivity(event) { this.stopPresence?.update?.(this.currentActivity(event)); },
+    updateReadiness(event) {
+      this.readiness = event.detail;
+      this.stopPresence?.update?.({ ...this.currentActivity(), ...this.roomActivity,
+        player: this.roomActivity?.tab && this.roomActivity.tab !== 'watch' ? null : this.readiness });
+    },
+    updateActivity(event) {
+      this.roomActivity = this.currentActivity(event);
+      this.stopPresence?.update?.(this.roomActivity);
+    },
     receiveAvatars(profiles) {
       Object.entries(profiles).forEach(([user, avatar]) => this.$store.commit('SET_PROFILE_AVATAR', { user, avatar }));
     },

@@ -9,6 +9,7 @@ import {
   remove,
   runTransaction,
   onDisconnect,
+  serverTimestamp,
 } from "firebase/database";
 
 const firebaseConfig = {
@@ -60,20 +61,36 @@ export const firebaseSync = {
   },
   subscribeToPresence(callback) {
     if (!this.isConfigured()) { callback({}); return () => {}; }
-    return onValue(ref(db, 'movie_app/presence'), snapshot => callback(snapshot.val() || {}), () => callback({}));
+    let snapshot = {}, offset = 0;
+    const publish = () => {
+      const cutoff = Date.now() + offset - 90000;
+      const fresh = {};
+      for (const [user, sessions] of Object.entries(snapshot)) {
+        fresh[user] = Object.fromEntries(Object.entries(sessions || {}).filter(([, session]) =>
+          session?.online && Number.isFinite(session.updatedAt) && session.updatedAt >= cutoff));
+      }
+      callback(fresh);
+    };
+    const clock = this.subscribeToClock(value => { offset = value; publish(); });
+    const stop = onValue(ref(db, 'movie_app/presence'), data => {
+      snapshot = data.val() || {};
+      publish();
+    }, () => { snapshot = {}; publish(); });
+    const timer = setInterval(publish, 15000);
+    return () => { stop(); clock(); clearInterval(timer); };
   },
   trackPresence(user, activity = null) {
     if (!this.isConfigured() || !['Timi', 'Ejay'].includes(user)) return () => {};
     let stopped = false, generation = 0;
     let activeConnection = null;
-    const value = () => activity ? { online: true, ...activity, updatedAt: Date.now() } : true;
-    const connections = new Set();
+    const value = () => ({ ...activity, online:true, updatedAt:serverTimestamp() });
+
     const stop = this.subscribeToConnection(async connected => {
       const attempt = ++generation;
       activeConnection = null;
       if (!connected || stopped) return;
       const connection = push(ref(db, `movie_app/presence/${user}`));
-      connections.add(connection);
+
       try {
         // Register server cleanup before declaring this browser online.
         await onDisconnect(connection).remove();
@@ -81,8 +98,18 @@ export const firebaseSync = {
         if (stopped || attempt !== generation) await remove(connection);
       } catch (error) { console.warn('Presence unavailable:', error.message); }
     });
-    const dispose = () => { stopped = true; activeConnection = null; stop(); connections.forEach(connection => { remove(connection).catch(() => {}); }); };
-    dispose.update = next => { activity = next; if (activeConnection && !stopped) set(activeConnection, value()).catch(() => {}); };
+    const refresh = () => {
+      if (activeConnection && !stopped) set(activeConnection, value()).catch(() => {});
+    };
+    const timer = setInterval(refresh, 30000);
+    const dispose = () => {
+      stopped = true;
+      clearInterval(timer);
+      stop();
+      if (activeConnection) remove(activeConnection).catch(() => {});
+      activeConnection = null;
+    };
+    dispose.update = next => { activity = next; refresh(); };
     return dispose;
   },
   subscribeToProfileAvatars(callback) {

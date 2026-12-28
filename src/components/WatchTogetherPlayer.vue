@@ -2,7 +2,8 @@
   <div class="together-player">
     <div class="playback-status pa-3" role="status" aria-live="polite">
       <strong :class="connected ? 'cyan--text' : 'amber--text'">{{ connected ? 'Watch together' : 'Reconnecting to room…' }}</strong>
-      <span class="grey--text text--lighten-1 ml-2">{{ statusText }}</span>
+      <span class="grey--text text--lighten-1 ml-2">You · {{ statusText }}</span>
+      <span class="grey--text text--lighten-1 ml-2">{{ partner }} · {{ partnerStatus }}</span>
     </div>
     <v-alert v-if="error" dense outlined type="warning" class="ma-3">
       <p class="mb-2">{{ error }}</p>
@@ -41,7 +42,7 @@
         <v-btn small text aria-label="Skip back 10 seconds together" :disabled="!connected || !playbackLoaded" @click="seekTogether(-10)">−10s</v-btn>
         <v-btn small text aria-label="Skip forward 10 seconds together" :disabled="!connected || !playbackLoaded" @click="seekTogether(10)">+10s</v-btn>
       </template>
-      <span v-if="shared" class="caption grey--text">{{ shared.sender }} · {{ shared.playing ? 'Playing' : 'Paused' }} at {{ formatTime(sharedPosition) }}</span>
+      <span v-if="shared" class="caption grey--text">{{ shared.playing ? 'Room clock' : 'Paused' }} · {{ formatTime(sharedPosition) }}</span>
       <label v-if="qualityLevels.length" class="quality-choice">Quality
         <select v-model.number="quality" aria-label="Video quality" @change="setQuality"><option :value="-1">Auto</option><option v-for="level in qualityLevels" :key="level.index" :value="level.index">{{ level.label }}</option></select>
       </label>
@@ -59,11 +60,12 @@ import { enableSound, mediaAction } from '@/services/mediaKeys';
 import firebaseSync from "@/services/firebaseSync";
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
 import { mediaKey, playbackPosition } from "@/services/playbackSync";
-import { failedEmbed, playbackUrl, preferAlternate, providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
+import { confirmedPosition, nextEmbed, playerEvent, rememberPlayer, failedEmbed, playbackUrl, preferAlternate, providerRoomUrl, providerWatchUrl } from "@/services/providerPlayback";
 
 export default {
   props: { media: Object, roomId: String, currentUser: String },
   data: () => ({ connected: false, offset: 0, shared: null, error: "", needsGesture: false, providerDenied: false, alternateServer: false,
+    triedEmbeds: [], localPlaying: false, lastProgress: 0, embedPosition: null, embedTarget: 0,
     embedSrc: '', embedRevision: 0, appliedEmbedCommand: null, controlSequence: 0,
     buffering: false, recoveryAttempts: 0, recoveryTimer: null, quality: -1, qualityLevels: [],
     resolvedSource: null, loadingSource: false, sourceReady: false, playbackLoaded: false, sourceRequest: null, sourceGeneration: 0, hls: null, closing: false,
@@ -81,18 +83,32 @@ export default {
     embeddedPlayback() { return this.providerDenied && !!this.roomProviderUrl && !this.nativeSource; },
     key() { return mediaKey(this.media, 'native'); },
     sharedPosition() { return playbackPosition(this.shared, this.tick + this.offset); },
+    partner() { return this.currentUser === 'Ejay' ? 'Timi' : 'Ejay'; },
+    sessionId() { return String(this.media.timestamp || [this.media.mediaType, this.media.mediaId, this.media.season, this.media.episode].join('-')); },
+    partnerStatus() {
+      if (!this.connected) return 'Checking…';
+      if (!this.$store.getters.isUserOnline(this.partner)) return 'Offline';
+      const sessions = Object.values(this.$store.state.presence[this.partner] || {});
+      return sessions.filter(s => s.player?.room === this.roomId && s.player.session === this.sessionId)
+        .sort((a,b) => b.updatedAt - a.updatedAt)[0]?.player.status || 'Online';
+    },
     statusText() {
-      if (this.loadingSource) return 'Loading the shared player';
       if (this.error) return 'Playback needs attention';
-      if (this.embeddedPlayback) return this.shared?.playing ? 'Room playback started' : 'Ready to play together';
-      if (this.buffering && this.shared?.playing) return 'Buffering on this device…';
-      if (!this.nativeSource) return 'Stream unavailable';
-      if (this.needsGesture && this.shared?.playing) return "Tap to allow playback on this device";
-      if (!this.shared) return "Press play when you are ready";
-      return this.shared.playing ? "Shared playback is playing" : "Shared playback is paused";
+      if (this.loadingSource) return 'Loading';
+      if (this.needsGesture && this.shared?.playing) return 'Press play';
+      if (this.buffering && !this.embeddedPlayback) return 'Buffering';
+      if (this.localPlaying && this.tick - this.lastProgress < 15000) return 'Playing';
+      if (this.embeddedPlayback && this.shared?.playing) return this.embedPosition === null ? 'Waiting for playback' : 'Playback unconfirmed';
+      if (this.localPlaying) return 'Waiting for playback';
+      if (!this.embeddedPlayback && !this.sourceReady) return 'Loading';
+      return this.shared ? 'Paused' : 'Ready';
     },
   },
+  watch: {
+    statusText() { this.reportReadiness(); },
+  },
   mounted() {
+    this.reportReadiness();
     window.addEventListener('message', this.checkEmbed);
     window.addEventListener('keydown', this.mediaControl);
     window.addEventListener('remote-media', this.mediaControl);
@@ -112,6 +128,7 @@ export default {
     window.removeEventListener('keydown', this.mediaControl);
     window.removeEventListener('remote-media', this.mediaControl);
     this.closing = true;
+    window.dispatchEvent(new CustomEvent('player-readiness', {detail:null}));
     if (this.sourceRequest) this.sourceRequest.abort();
     clearTimeout(this.recoveryTimer);
     if (this.hls) this.hls.destroy();
@@ -120,7 +137,17 @@ export default {
   },
   methods: {
     markLocalControl() { this.localControlUntil = Date.now() + 3000; },
-    onPlaying() { this.buffering = false; this.error = ''; },
+    reportReadiness() {
+      if (!this.closing) window.dispatchEvent(new CustomEvent('player-readiness', {
+        detail: {room:this.roomId, session:this.sessionId, status:this.statusText}
+      }));
+    },
+    onPlaying() {
+      this.localPlaying = true;
+      this.lastProgress = Date.now();
+      this.buffering = false;
+      this.error = '';
+    },
     setQuality() { if (this.hls) { this.hls.autoLevelCapping = -1; this.hls.currentLevel = this.quality; } },
     recoverStream() {
       if (this.closing || this.recoveryTimer) return;
@@ -144,10 +171,13 @@ export default {
       if (recovering !== true) this.recoveryAttempts = 0;
       clearTimeout(this.recoveryTimer); this.recoveryTimer = null;
       this.qualityLevels = []; this.quality = -1;
+      this.localPlaying = false;
+      this.needsGesture = false;
       this.sourceReady = false;
       const generation = ++this.sourceGeneration;
       if (this.sourceRequest) this.sourceRequest.abort();
       this.error = '';
+      this.triedEmbeds = [];
       this.alternateServer = preferAlternate(this.roomProviderUrl);
       this.providerDenied = false;
       this.embedSrc = '';
@@ -220,13 +250,34 @@ export default {
       player.attachMedia(video);
     },
     checkEmbed(event) {
-      if (this.embedSrc && !this.alternateServer && failedEmbed(event, this.$refs.embed, window.location.origin)) this.nextServer(true);
+      if (!this.embedSrc || event.source !== this.$refs.embed?.contentWindow) return;
+      if (!this.alternateServer && failedEmbed(event, this.$refs.embed, window.location.origin)) return this.nextServer(true);
+      if (event.origin !== new URL(this.embedSrc).origin) return;
+      let message = event.data;
+      if (typeof message === 'string') {
+        try { message = JSON.parse(message); } catch (_) { return; }
+      }
+      const data = playerEvent(message);
+      if (!data || !confirmedPosition(data.currentTime, data.duration, this.embedPosition === null ? this.embedTarget : 0)) return;
+      if (data.event === 'pause' || data.event === 'ended') this.localPlaying = false;
+      if (data.event === 'timeupdate' && data.currentTime > (this.embedPosition ?? this.embedTarget)) {
+        this.onPlaying();
+        rememberPlayer(this.roomProviderUrl, this.alternateServer);
+      }
+      this.embedPosition = data.currentTime;
     },
     nextServer(failed = false) {
       if (this.directSource || !this.roomProviderUrl) return;
       const preferred = preferAlternate(this.roomProviderUrl);
-      if (failed !== true && this.embeddedPlayback && this.alternateServer !== preferred) return this.loadSource();
-      this.alternateServer = failed === true || (this.embeddedPlayback ? !preferred : preferred);
+      const next = nextEmbed(this.embeddedPlayback ? this.alternateServer : null, preferred, this.triedEmbeds);
+      if (next === undefined) {
+        if (failed !== true) return this.loadSource();
+        this.embedSrc = '';
+        this.error = 'No more servers available. Retry to check again.';
+        return;
+      }
+      this.alternateServer = next;
+      this.needsGesture = false;
       this.sourceGeneration++;
       this.sourceRequest?.abort();
       clearTimeout(this.recoveryTimer);
@@ -293,6 +344,7 @@ export default {
     },
     syncEmbeddedPlayback(force = false) {
       if (!this.shared?.playing) {
+        this.localPlaying = false;
         this.embedSrc = '';
         this.appliedEmbedCommand = null;
         return;
@@ -301,9 +353,13 @@ export default {
       // room position on commands, but never reload on periodic progress updates.
       const command = this.shared.controlId || this.shared.watchRequestId || '';
       if (!force && this.embedSrc && this.appliedEmbedCommand === command) return;
+      this.localPlaying = false;
+      this.embedPosition = null;
+      if (!this.triedEmbeds.includes(this.alternateServer)) this.triedEmbeds.push(this.alternateServer);
       const url = playbackUrl(this.roomProviderUrl, this.alternateServer, window.location?.origin);
       url.searchParams.set('autoplay', this.alternateServer ? '1' : 'true');
-      url.searchParams.set('startAt', Math.floor(this.currentSharedPosition()));
+      this.embedTarget = Math.floor(this.currentSharedPosition());
+      url.searchParams.set('startAt', this.embedTarget);
       this.appliedEmbedCommand = command;
       this.embedSrc = url.href;
       this.embedRevision++;
@@ -321,6 +377,7 @@ export default {
       catch (error) { this.error = `Could not share playback: ${error.message}`; }
     },
     publish(event) {
+      if (event === 'pause' || event === 'ended') this.localPlaying = false;
       const video = this.$refs.video;
       if (!video || !video.readyState || this.closing || this.loadingSource || !this.sourceReady || !this.playbackLoaded) return;
       // Ignore the echo of a remote command, but keep an immediate user override.
@@ -332,6 +389,7 @@ export default {
       this.send(video.currentTime, playing, event !== 'timeupdate');
     },
     heartbeat() {
+      if (this.localPlaying && !this.$refs.video?.paused) this.lastProgress = Date.now();
       if (this.shared?.clientId === this.clientId && Date.now() - this.lastSent > 5000) this.publish('timeupdate');
     },
     syncNow() {

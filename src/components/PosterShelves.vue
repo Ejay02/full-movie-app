@@ -14,12 +14,15 @@
         <p>{{ featured.overview }}</p>
       </div>
     </section>
-    <section v-for="row in populated" :key="row.title" class="shelf" :aria-label="row.title">
+    <template v-for="(row,index) in populated">
+    <section :key="row.title" class="shelf" :aria-label="row.title">
       <h3>{{ row.title }}</h3>
       <div class="shelf-track">
         <div v-for="item in row.items" :key="item.id" class="shelf-item"
           :class="{ 'no-art': !item.poster_path, 'is-wide': activeRow === row && featured === item && item.backdrop_path }"
-          @focusin="select(row, item, $event)" @mouseenter="preview(row,item)" @mouseleave="cancelPreview">
+          @focusin="select(row, item, $event)" @pointerenter="preview(row,item,$event)" @pointerleave="cancelPreview"
+          @mouseenter="mousePreview(row,item,$event)" @mouseleave="cancelPreview"
+          @transitionend.self="reveal(row,item,$event)">
           <MovieCard v-if="row.type === 'movie'" :movie="item" :genres="genres" compact
             :wide="activeRow === row && featured === item" />
           <TvCard v-else :show="item" :genres="genres" compact
@@ -29,6 +32,8 @@
       <button class="rail-left" :aria-label="'Previous ' + row.title" @click="scroll($event,-1)">‹</button>
       <button class="rail-right" :aria-label="'More ' + row.title" @click="scroll($event,1)">›</button>
     </section>
+    <slot v-if="index === 0" />
+    </template>
   </div>
 </template>
 <script>
@@ -50,13 +55,24 @@ export default {
   },
   methods: {
     cancelPreview() { clearTimeout(this.delay); },
-    preview(row,item) {
-      if (!window.matchMedia('(hover:hover) and (pointer:fine)').matches ||
-          document.documentElement.classList.contains('tv-mode')) return;
-      clearTimeout(this.delay);
-      this.delay = setTimeout(() => { this.rowTitle = row.title; this.selected = item.id; }, 240);
+    mousePreview(row,item,event) {
+      if (!window.PointerEvent) this.preview(row,item,event);
     },
-    select(row,item,event) {
+    preview(row,item,event) {
+      if (event.pointerType === 'touch') return;
+      this.cancelPreview();
+      const card = event.currentTarget;
+      this.delay = setTimeout(() => this.select(row,item,{currentTarget:card},false), 90);
+    },
+    reveal(row,item,event) {
+      if (this.activeRow !== row || this.featured !== item || event.propertyName !== 'width') return;
+      const card = event.currentTarget;
+      const track = card.parentElement;
+      const right = card.offsetLeft + card.offsetWidth + 3;
+      if (right > track.scrollLeft + track.clientWidth) track.scrollLeft = right - track.clientWidth;
+      else if (card.offsetLeft < track.scrollLeft) track.scrollLeft = card.offsetLeft - 3;
+    },
+    select(row,item,event,focus = true) {
       clearTimeout(this.delay);
       this.rowTitle = row.title;
       this.selected = item.id;
@@ -68,7 +84,7 @@ export default {
         if (left < track.scrollLeft || left + card.offsetWidth > track.scrollLeft + track.clientWidth) {
           track.scrollLeft = Math.max(0, left - track.clientWidth * .15);
         }
-        if (document.documentElement.classList.contains('using-remote')) {
+        if (focus && document.documentElement.classList.contains('using-remote')) {
           const top = 72 + this.$el.querySelector('.spotlight').offsetHeight;
           const y = track.parentElement.getBoundingClientRect().top;
           if (window.innerHeight < 480 || window.innerWidth < 700) {
@@ -88,10 +104,13 @@ export default {
 </script>
 <style>
 .shelves { --poster-height: clamp(144px, min(17vw, 28vh), 250px); --shelf-gap: clamp(7px, .8vw, 14px); }
-.spotlight { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:center; height:clamp(168px,32vh,360px); border-radius:12px; background:#090d16; }
+.spotlight { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:center; height:clamp(200px,41vh,580px); background:#090d16; }
 .spotlight img, .spotlight::after { position:absolute; inset:0; width:100%; height:100%; z-index:-1; }
-.spotlight img { width:76%; left:auto; object-fit:cover; object-position:50% 35%; }
-.spotlight::after { content:''; background:linear-gradient(90deg,#090d16 24%,rgba(9,13,22,.84) 40%,transparent 80%), linear-gradient(0deg,#090d16,transparent 36%); }
+.spotlight img { object-fit:cover; animation:spotlight-in .38s ease-out; object-position:50% 35%; }
+.spotlight::after { content:''; background:linear-gradient(90deg,rgba(5,7,13,.94),rgba(5,7,13,.68) 33%,transparent 78%), linear-gradient(0deg,#090d16,transparent 36%); }
+@keyframes spotlight-in { from { opacity:.25; transform:scale(1.025); } }
+.home-page .spotlight { margin-inline:-16px; }
+@media (max-width:599px) { .home-page .spotlight { margin-inline:-8px; } }
 .spotlight-copy { width:49%; padding:0 2.2vw; }
 .spotlight-copy h2, .spotlight-copy p { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; -webkit-line-clamp:2; }
 .spotlight-copy h2 { font-size:clamp(22px, min(3vw,5vh), 54px); line-height:1.08; }
@@ -102,13 +121,13 @@ export default {
 .shelf h3 { font:600 clamp(16px,1.3vw,24px)/1.25 var(--font-sans); margin-bottom:6px; }
 .shelf-track { position:relative; display:flex; overflow-x:auto; scrollbar-width:none; gap:var(--shelf-gap); padding:3px; overflow-anchor:none; }
 .shelf-track::-webkit-scrollbar { display:none; }
-.shelf-item { flex:0 0 auto; width:calc(var(--poster-height) * 2 / 3); height:var(--poster-height); }
+.shelf-item { transition:width .32s cubic-bezier(.22,.75,.25,1); flex:0 0 auto; width:calc(var(--poster-height) * 2 / 3); height:var(--poster-height); }
 .shelf-item.is-wide { width:calc(var(--poster-height) * 16 / 9); }
 .shelf .media-card { transform:none; border:none; border-radius:9px !important; }
 .shelf .media-card::before,.shelf .media-card::after,.shelf .content-area,.shelf .watched-text { display:none; }
 .shelf .poster-link,.shelf .poster-frame,.shelf .poster-image { display:block; height:100%; border-radius:inherit; }
 .using-remote .app-shell .shelf .poster-link:focus { outline:none !important; }
-.shelf .shelf-item:focus-within .media-card { outline:3px solid white; outline-offset:0; }
+.shelf-item.is-wide .media-card, .shelf .shelf-item:focus-within .media-card { outline:3px solid white; outline-offset:0; }
 .shelf .media-card .card-title { position:absolute; inset:auto 0 0; min-height:0; padding:6px !important; justify-content:flex-end; pointer-events:none; }
 .shelf .title-text { display:none; }
 .shelf .is-wide .card-title,.shelf .no-art .card-title { background:linear-gradient(transparent,#04070bea); padding-top:28px !important; align-items:center; flex-wrap:nowrap; }
@@ -139,8 +158,12 @@ export default {
 }
 @media (max-height:560px) and (min-width:700px) {
   .shelves { --poster-height:clamp(108px,26vh,144px); }
-  .spotlight { height:132px; }
+  .spotlight { height:34vh; }
   .shelves .spotlight-copy p { -webkit-line-clamp:2; }
   .spotlight-meta { margin:4px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf-item { transition:none; }
+  .spotlight img { animation:none; }
 }
 </style>

@@ -34,7 +34,13 @@
           :aria-disabled="!canMove" @click="chooseSquare(cell)">
           <span v-if="cell.fileLabel" class="chess-file" aria-hidden="true">{{ cell.square[0] }}</span>
           <span v-if="cell.rankLabel" class="chess-rank" aria-hidden="true">{{ cell.square[1] }}</span>
-          <span v-if="cell.type" class="chess-piece" :class="{ 'chess-white-piece': cell.color === 'w' }" aria-hidden="true">{{ pieces[cell.type] }}</span>
+          <svg v-if="cell.type" class="chess-piece" viewBox="0 0 48 48" aria-hidden="true" focusable="false"
+            :fill="cell.color === 'w' ? '#ffffff' : '#101114'"
+            :stroke="cell.color === 'w' ? '#101114' : '#ffffff'"
+            stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+            <path :d="pieces[cell.type]" />
+            <path d="M12 36H36L40 42H8Z" />
+          </svg>
         </button>
       </div>
       <p class="chess-footer">
@@ -69,7 +75,14 @@ export default {
   },
   data: () => ({
     state: null, selected: '', promotion: null, confirmReset: false,
-    pieces: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
+    pieces: {
+      k: 'M22 4H26V8H30V12H26V16H22V12H18V8H22Z M14 36L13 29C1 13 17 11 24 19C31 11 47 13 35 29L34 36Z M13 29Q24 25 35 29 M24 19V27',
+      q: 'M13 36L6 14L17 23L24 9L31 23L42 14L35 36Z M12 31Q24 27 36 31 M4 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M22 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M40 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+      r: 'M12 36L15 20L10 16V7H16V12H21V7H27V12H32V7H38V16L33 20L36 36Z M15 20H33 M13 31H35',
+      b: 'M12 36Q20 32 18 27C7 20 20 11 24 7C28 11 41 20 30 27Q28 32 36 36Z M18 27H30 M29 13L22 21 M21 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+      n: 'M12 36C12 29 23 26 23 19L12 26L6 22L17 10L16 4L23 8C36 8 39 24 36 36Z M18 15H19 M27 13Q34 20 31 31',
+      p: 'M12 36Q19 30 18 24H15V20H19A8 8 0 1 1 29 20H33V24H30Q29 30 36 36Z M18 24H30',
+    },
     pieceNames: { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' },
     promotionChoices: ['q', 'r', 'b', 'n'],
   }),
@@ -203,13 +216,12 @@ export default {
 }
 .chess-target:has(.chess-piece)::after { width: 85%; background: transparent; border: 3px solid #15281988; }
 .chess-piece {
-  font-family: 'Segoe UI Symbol', 'DejaVu Sans', serif;
-  font-size: clamp(21px, 8vw, 43px);
-  line-height: 1;
-  color: #17221e;
-  text-shadow: 0 1px 1px #fff7;
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  pointer-events: none;
 }
-.chess-white-piece { color: #fffbe9; text-shadow: 0 1px 2px #17221e, 1px 0 #17221e, -1px 0 #17221e; }
 .chess-file, .chess-rank { position: absolute; font-size: 0.58rem; font-weight: 700; }
 .chess-file { right: 2px; bottom: 0; }
 .chess-rank { left: 2px; top: 0; }

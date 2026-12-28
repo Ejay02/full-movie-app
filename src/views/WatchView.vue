@@ -300,7 +300,7 @@
 <script>
 import { enableSound, mediaAction } from '@/services/mediaKeys';
 import { getPersonalMediaSource } from "@/data/personalMediaLibrary";
-import { failedEmbed, playbackUrl, playerEvent, preferAlternate, providerRoomUrl } from "@/services/providerPlayback";
+import { confirmedPosition, nextEmbed, rememberPlayer, failedEmbed, playbackUrl, playerEvent, preferAlternate, providerRoomUrl } from "@/services/providerPlayback";
 import { upcomingDigitalRelease } from "@/services/digitalRelease";
 
 function createInitialMedia() {
@@ -329,7 +329,7 @@ export default {
       // Autoplay Countdown
       showNextEpisodeCountdown: false,
       countdownSeconds: 15,
-      countdownInterval: null,
+      playbackFinished: false,
       autoplayCancelled: false,
 
       // Streaming details
@@ -338,7 +338,7 @@ export default {
       sourceLoading: false,
       streamError: "",
       fallbackIframeUrl: "",
-      alternateServer: false,
+      alternateServer: false, triedEmbeds: [], resumeTarget: 0,
       fallbackStartAt: 0,
       fallbackProgress: null,
       sourceRequest: null,
@@ -536,6 +536,10 @@ export default {
       this.disposePlayback();
       this.streamError = "";
       this.sourceLoading = false;
+      this.playbackFinished = false;
+      this.resumeTarget = 0;
+      this.triedEmbeds = [];
+      this.clearCountdown();
       this.lastTrackedSecond = -15;
       this.resolvedSource = null;
       if (this.activeProviderId === "native") {
@@ -609,6 +613,7 @@ export default {
       const duration = Number(saved?.duration);
       this.fallbackStartAt = Math.max(0, duration > 0 ? Math.min(savedTime, Math.floor(duration - 5)) : savedTime);
       if (alternate === undefined) alternate = preferAlternate(playerUrl);
+      this.triedEmbeds.push(alternate);
       this.alternateServer = alternate;
       const url = playbackUrl(playerUrl, alternate, window.location?.origin);
       // A phone command cannot grant sound permission inside a TV iframe.
@@ -622,6 +627,7 @@ export default {
       return true;
     },
     handleFallbackPlayerMessage(event) {
+      if (this.playbackFinished) return;
       if (this.fallbackIframeUrl && !this.alternateServer &&
           failedEmbed(event, this.$refs.fallbackPlayer, window.location?.origin)) return this.nextServer(true);
       if (!this.fallbackIframeUrl || event.origin !== new URL(this.fallbackIframeUrl).origin ||
@@ -634,9 +640,10 @@ export default {
       if (!data ||
           !['play', 'pause', 'seeked', 'timeupdate', 'ended'].includes(data.event)) return;
       const { currentTime, duration } = data;
-      if (!Number.isFinite(currentTime) || !Number.isFinite(duration) || currentTime < 0 || duration <= 0 || currentTime > duration + 1) return;
-      // The embed can report the start of the file before it applies startAt.
-      if (!this.fallbackProgress && currentTime < Math.max(0, this.fallbackStartAt - 3)) return;
+      if (!confirmedPosition(currentTime, duration, this.fallbackProgress ? 0 : this.fallbackStartAt)) return;
+      if (data.event === 'timeupdate' && currentTime > this.fallbackStartAt + 1) {
+        rememberPlayer(providerRoomUrl(this.mediaType, this.mediaId, this.selectedSeason, this.selectedEpisode), this.alternateServer);
+      }
       if (data.event === 'ended') {
         this.fallbackProgress = null;
         this.handlePlaybackEnded();
@@ -647,16 +654,19 @@ export default {
       const second = Math.floor(currentTime);
       if (data.event === 'timeupdate' && Math.abs(second - this.lastTrackedSecond) < 15) return;
       this.lastTrackedSecond = second;
-      this.recordContinueWatching({ ...this.fallbackProgress, force: true });
+      this.recordContinueWatching({ ...this.fallbackProgress });
     },
     saveCurrentProgress() {
+      if (this.playbackFinished) return;
       if (this.fallbackProgress) {
-        this.recordContinueWatching({ ...this.fallbackProgress, force: true });
+        this.recordContinueWatching({ ...this.fallbackProgress });
         return;
       }
       const player = this.$refs.player;
-      if (!player || !player.readyState || !this.hasRestoredPosition) return;
-      this.recordContinueWatching({ currentTime: player.currentTime, duration: player.duration, force: true });
+      if (!player || !player.readyState || !this.hasRestoredPosition || player.ended || player.seeking) return;
+      if (this.resumeTarget && !confirmedPosition(player.currentTime, player.duration, this.resumeTarget)) return;
+      this.resumeTarget = 0;
+      this.recordContinueWatching({ currentTime: player.currentTime, duration: player.duration });
     },
     async loadPlayDetails() {
       this.hasRestoredPosition = false;
@@ -705,7 +715,7 @@ export default {
           await this.fetchEpisodes();
         }
 
-        if (this.activeIframeUrl) this.recordContinueWatching({ force: true });
+        if (this.activeIframeUrl) this.recordContinueWatching();
       } catch (error) {
         this.errorMessage = "Unable to start stream at this moment.";
         console.error("Watch loading failed:", error);
@@ -737,7 +747,7 @@ export default {
       this.autoplayCancelled = false;
       this.showNextEpisodeCountdown = false;
       this.clearCountdown();
-      if (this.activeIframeUrl) this.recordContinueWatching({ force: true });
+      if (this.activeIframeUrl) this.recordContinueWatching();
       this.startBufferingCheck();
       this.updateUrlParams();
       this.preparePlayback();
@@ -764,7 +774,8 @@ export default {
       const savedTime = sameEpisode && saved ? saved.currentTime : 0;
       if (!Number.isFinite(player.duration) || player.duration <= 0) return;
       if (savedTime > 0) {
-        player.currentTime = Math.min(savedTime, Math.max(player.duration - 5, 0));
+        this.resumeTarget = Math.min(savedTime, Math.max(player.duration - 1, 0));
+        player.currentTime = this.resumeTarget;
       }
       this.hasRestoredPosition = true;
       if (player.paused) this.playNative();
@@ -783,30 +794,27 @@ export default {
       }
     },
     handlePlay() {
+      this.playbackFinished = false;
       this.needsGesture = false;
       const player = this.$refs.player;
-      if (!this.hasRestoredPosition) return;
-      this.recordContinueWatching({
-        currentTime: player ? player.currentTime : 0,
-        duration: player ? player.duration : 0,
-        force: true,
-      });
+      if (!this.hasRestoredPosition || !player) return;
+      this.saveCurrentProgress();
       this.clearBufferingCheck();
     },
     handleTimeUpdate() {
       const player = this.$refs.player;
       if (!player || !this.hasRestoredPosition) return;
 
-      // Autoplay next episode triggers when 15 seconds or less are remaining
+      if (player.seeking || (this.resumeTarget && !confirmedPosition(player.currentTime, player.duration, this.resumeTarget))) return;
+      this.resumeTarget = 0;
+      // Media time freezes during pauses and stalls, and follows seeks.
       const timeLeft = player.duration - player.currentTime;
-      if (this.mediaType === "tv" && this.hasNextEpisode && timeLeft <= 15 && timeLeft > 0) {
-        if (!this.showNextEpisodeCountdown && !this.autoplayCancelled) {
-          this.startAutoplayCountdown();
-        }
-      }
-
+      this.showNextEpisodeCountdown = this.mediaType === 'tv' && this.hasNextEpisode &&
+        !this.autoplayCancelled && timeLeft > 0 && timeLeft <= 15;
+      if (this.showNextEpisodeCountdown) this.countdownSeconds = Math.ceil(timeLeft);
+      if (this.playbackFinished || player.ended) return;
       const currentSecond = Math.floor(player.currentTime || 0);
-      if (currentSecond > 0 && currentSecond - this.lastTrackedSecond < 15) {
+      if (currentSecond > 0 && Math.abs(currentSecond - this.lastTrackedSecond) < 15) {
         return;
       }
 
@@ -817,6 +825,9 @@ export default {
       });
     },
     handlePlaybackEnded() {
+      if (this.playbackFinished) return;
+      this.playbackFinished = true;
+      this.clearCountdown();
       this.$store.dispatch("removeContinueWatching", `${this.mediaType}-${this.mediaId}`);
       this.$store.dispatch("markAsWatched", {
         mediaType: this.mediaType,
@@ -827,7 +838,7 @@ export default {
         this.triggerNextEpisodeNow();
       }
     },
-    recordContinueWatching({ currentTime = null, duration = null, force = false } = {}) {
+    recordContinueWatching({ currentTime = null, duration = null } = {}) {
       const isPublicEmbed = !this.showNativePlayer && !this.fallbackIframeUrl;
       const saved = this.continueWatchingEntry;
       const sameEpisode = this.mediaType !== 'tv' || (Number(saved?.season) === this.selectedSeason && Number(saved?.episode) === this.selectedEpisode);
@@ -844,10 +855,7 @@ export default {
         }
       } else {
         progressPercent = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
-        if (!force && progressPercent >= 95) {
-          this.handlePlaybackEnded();
-          return;
-        }
+        progressPercent = Math.min(99, progressPercent);
         playbackLabel = progressPercent > 0 ? `Resume ${progressPercent}%` : "Continue Watching";
       }
 
@@ -868,32 +876,15 @@ export default {
     },
     
     // Netflix Autoplay Countdown Methods
-    startAutoplayCountdown() {
-      this.showNextEpisodeCountdown = true;
-      this.countdownSeconds = 15;
-      this.clearCountdown();
-      this.countdownInterval = setInterval(() => {
-        this.countdownSeconds--;
-        if (this.countdownSeconds <= 0) {
-          this.clearCountdown();
-          this.triggerNextEpisodeNow();
-        }
-      }, 1000);
-    },
     clearCountdown() {
-      if (this.countdownInterval) {
-        clearInterval(this.countdownInterval);
-        this.countdownInterval = null;
-      }
+      this.showNextEpisodeCountdown = false;
     },
     cancelAutoplay() {
       this.clearCountdown();
-      this.showNextEpisodeCountdown = false;
       this.autoplayCancelled = true;
     },
     triggerNextEpisodeNow() {
       this.clearCountdown();
-      this.showNextEpisodeCountdown = false;
       this.playNextEpisode();
     },
 
@@ -921,16 +912,22 @@ export default {
       if (this.activeProviderId !== 'native') return;
       const alternate = !!this.fallbackIframeUrl;
       const preferred = preferAlternate(providerRoomUrl(this.mediaType, this.mediaId, this.selectedSeason, this.selectedEpisode));
-      if (failed !== true && alternate && this.alternateServer !== preferred) return this.preparePlayback();
+      const next = nextEmbed(alternate ? this.alternateServer : null, preferred, this.triedEmbeds);
+      if (next === undefined && failed !== true) return this.preparePlayback();
       this.saveCurrentProgress();
       clearTimeout(this.recoveryTimer);
       this.recoveryTimer = null;
       this.clearBufferingCheck();
       this.disposePlayback();
+      this.hasRestoredPosition = false;
       this.sourceLoading = false;
       this.streamError = '';
       this.qualityLevels = [];
-      this.openFallbackPlayer(failed === true || (alternate ? !preferred : preferred));
+      if (next === undefined) {
+        this.streamError = 'No more servers available. Retry to check again.';
+        return;
+      }
+      this.openFallbackPlayer(next);
       this.switchToastMessage = 'Trying server ' + (alternate ? '3' : '2');
       this.showSwitchToast = true;
       clearTimeout(this.switchToastTimer);
